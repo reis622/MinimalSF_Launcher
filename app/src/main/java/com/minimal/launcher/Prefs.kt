@@ -183,6 +183,11 @@ object Prefs {
     fun callLogPermAsked(c: Context) = p(c).getBoolean("call_log_perm_asked", false)
     fun setCallLogPermAsked(c: Context) { p(c).edit().putBoolean("call_log_perm_asked", true).apply() }
 
+    /** "?tr" language pair (language tags). Empty until the user picks one; see [QuickTranslate.pair]. */
+    fun trLangA(c: Context) = p(c).getString("tr_lang_a", "") ?: ""
+    fun trLangB(c: Context) = p(c).getString("tr_lang_b", "") ?: ""
+    fun setTrLangs(c: Context, a: String, b: String) { p(c).edit().putString("tr_lang_a", a).putString("tr_lang_b", b).apply() }
+
     fun musicTipShown(c: Context) = p(c).getBoolean("music_tip_shown", false)
     fun setMusicTipShown(c: Context) { p(c).edit().putBoolean("music_tip_shown", true).apply() }
 

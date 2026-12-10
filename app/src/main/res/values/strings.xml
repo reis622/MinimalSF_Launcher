@@ -228,4 +228,18 @@
     <string name="contact_wa" translatable="false">WP</string>
     <string name="contacts_permission_hint">allow contacts access to search contacts</string>
     <string name="call_log_permission_hint" translatable="false">Son aramalar için arama kaydı iznine izin ver</string>
+    <string name="quick_map_row" translatable="false">Haritada ara: %1$s</string>
+    <string name="quick_pack_title" translatable="false">Dil paketi indirilsin mi? (~%1$d MB)</string>
+    <string name="quick_download" translatable="false">İndir</string>
+    <string name="quick_cancel" translatable="false">İptal</string>
+    <string name="quick_downloading" translatable="false">Dil paketi indiriliyor…</string>
+    <string name="quick_download_failed" translatable="false">Dil paketi indirilemedi</string>
+    <string name="quick_pick_title" translatable="false">Hangi dile çevirelim?</string>
+    <string name="quick_copied" translatable="false">Kopyalandı</string>
+    <string name="quick_unsupported" translatable="false">Bu dil desteklenmiyor</string>
+    <string name="quick_error" translatable="false">Çeviri yapılamadı</string>
+    <string name="translate_languages" translatable="false">Çeviri dilleri</string>
+    <string name="translate_language_1" translatable="false">Çeviri dili (1/2)</string>
+    <string name="translate_language_2" translatable="false">Çeviri dili (2/2)</string>
+    <string name="translate_not_set" translatable="false">[seç]</string>
 </resources>
