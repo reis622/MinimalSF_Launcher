@@ -1,3 +1,15 @@
+## What's different in this fork
+
+This is a fork of [DHIRAJ-J-S/MinimalSF_Launcher](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher). All credit for the original launcher goes to that project.
+
+- **Three-mode search bar:** a mode icon next to the search bar switches between app search, web search (opens Samsung Internet, or the default browser if Samsung Internet is not installed) and Gemini (sends the query to Gemini). Single-match auto-launch stays in app mode.
+- **Easy calling:** type `.` followed by a name to search your contacts. A space the keyboard adds after the `.` is ignored, and matching is Turkish-aware. Each result has inline **Ara** (call), **Mesaj** (SMS) and **WP** (WhatsApp) buttons. A lone `.` shows the last 15 calls, marked as incoming, outgoing, missed or rejected; private numbers are hidden. Contacts and call-log access are asked for at runtime, the first time you use the `.` search.
+- **Hideable to-do list:** tap the "todo" header (chevron) to collapse or expand the to-do list. The collapsed state is remembered, and the list starts collapsed so the home screen has more room.
+
+**Download:** [fork releases](https://github.com/reis622/MinimalSF_Launcher/releases)
+
+---
+
 
 <h1><img src="assets/MSF_icon.png" width="50" align="absmiddle" alt="icon">&nbsp;MinimalSF</h1>
 
