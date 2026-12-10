@@ -5,11 +5,10 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * "?" prefix in apps mode: "?map <text>" (Google Maps search) and "?tr <text>" (translation, see
- * [QuickTranslate]). The keyboard's auto-space after "?" is ignored and the keywords are case-insensitive.
+ * "?" prefix in apps mode: "?map <text>" (Google Maps search). The keyboard's auto-space after "?" is ignored and the keywords are case-insensitive.
  */
 object QuickSearch {
-    enum class Kind { MAP, TR }
+    enum class Kind { MAP }
     class Query(val kind: Kind, val text: String)
 
     private const val PREFIX = '?'
@@ -17,18 +16,16 @@ object QuickSearch {
 
     private fun skippable(c: Char) = c.isWhitespace() || c == '\u200B'
 
-    /** Null when [raw] is not a "?map" / "?tr" query. */
+    /** Null when [raw] is not a "?map" query. */
     fun parse(raw: String): Query? {
         val t = raw.trimStart(::skippable)
         if (t.isEmpty() || t[0] != PREFIX) return null
         val rest = t.substring(1).trimStart(::skippable)
         val kind = when {
             keyword(rest, "map") -> Kind.MAP
-            // Lite build: "?tr" is ordinary text
-            keyword(rest, "tr") && TranslationFlavor.ENABLED -> Kind.TR
             else -> return null
         }
-        val word = if (kind == Kind.MAP) 3 else 2
+        val word = 3
         return Query(kind, rest.substring(word).trim { skippable(it) })
     }
 

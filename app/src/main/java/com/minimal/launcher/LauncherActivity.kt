@@ -145,8 +145,6 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private val quickAdapter = QuickAdapter()
     private var quickSeq = 0
     private var quickDebounce: Runnable? = null
-    /** The "?tr" text whose language pack prompt was cancelled; not asked again until the text changes. */
-    private var quickDismissed: String? = null
     private var noMatchIsHint = false
     /** True while the lone-"." recent-call list is the one on screen. */
     private var showingRecentCalls = false
@@ -456,7 +454,6 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         AppRepository.removeListener(appsListener)
         try { unregisterReceiver(unlockReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
-        QuickTranslate.release()
         super.onDestroy()
     }
 
@@ -2201,7 +2198,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         }
     }
 
-    // --- Quick search ("?map" / "?tr") ---
+    // --- Quick search ("?map") ---
 
     private fun setQuickRows(rows: List<QuickRow>) {
         quickAdapter.update(rows)
@@ -2224,81 +2221,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         quickSeq++
         quickDebounce?.let { handler.removeCallbacks(it) }
         quickDebounce = null
-        when (q.kind) {
-            QuickSearch.Kind.MAP -> setQuickRows(
-                if (q.text.isEmpty()) emptyList()
-                else listOf(QuickRow.Line(str(R.string.quick_map_row, q.text), onClick = { openMap(q.text) }))
-            )
-            QuickSearch.Kind.TR -> showTranslate(q.text)
-        }
+        setQuickRows(
+            if (q.text.isEmpty()) emptyList()
+            else listOf(QuickRow.Line(str(R.string.quick_map_row, q.text), onClick = { openMap(q.text) }))
+        )
     }
 
     private fun openMap(text: String) {
         if (text.isBlank()) return
         if (!QuickSearch.openMap(this, text)) Toast.makeText(this, str(R.string.can_t_open, "maps"), Toast.LENGTH_SHORT).show()
-    }
-
-    private fun showTranslate(text: String) {
-        val seq = quickSeq
-        if (text.isEmpty() || text == quickDismissed) { setQuickRows(emptyList()); return }
-        // No usable pair yet (English system language): ask right away, no need to wait for typing to stop
-        if (QuickTranslate.pair(this) == null) { setQuickRows(listOf(languagePickerPanel())); return }
-        setQuickRows(emptyList())
-        val r = Runnable { runTranslate(text, seq) }
-        quickDebounce = r
-        handler.postDelayed(r, QUICK_DEBOUNCE_MS)
-    }
-
-    private fun runTranslate(text: String, seq: Int) {
-        quickDebounce = null
-        if (isDestroyed || seq != quickSeq) return
-        QuickTranslate.run(this, text, { !isDestroyed && seq == quickSeq }) { state ->
-            setQuickRows(when (state) {
-                is QuickTranslate.State.NeedPick -> listOf(languagePickerPanel())
-                is QuickTranslate.State.NeedPack -> listOf(QuickRow.Panel(
-                    title = str(R.string.quick_pack_title, QuickTranslate.packMb(state.langs.size)),
-                    buttons = listOf(
-                        str(R.string.quick_cancel) to { quickDismissed = text; setQuickRows(emptyList()) },
-                        str(R.string.quick_download) to { downloadPacks(state.langs) }
-                    )
-                ))
-                is QuickTranslate.State.Downloading -> listOf(downloadingPanel())
-                is QuickTranslate.State.Done -> listOf(QuickRow.Line(
-                    text = state.text,
-                    hint = "${state.from} → ${state.to}",
-                    onClick = { copyToClipboard(state.text) }
-                ))
-                is QuickTranslate.State.Failed -> listOf(QuickRow.Line(state.message))
-            })
-        }
-    }
-
-    private fun downloadingPanel() = QuickRow.Panel(title = str(R.string.quick_downloading), busy = true)
-
-    private fun downloadPacks(langs: List<String>) {
-        setQuickRows(listOf(downloadingPanel()))
-        QuickTranslate.download(langs) {
-            if (isDestroyed) return@download
-            // Translate the text still in the box (or show why the download failed)
-            val t = searchInput.text.toString()
-            if (searchMode == SearchMode.APPS && QuickSearch.parse(t) != null) filterApps(t, allowAutoLaunch = false)
-        }
-    }
-
-    private fun languagePickerPanel(): QuickRow.Panel {
-        val options = QuickTranslate.languages().filter { it.first != "en" }.map { (tag, name) ->
-            name to {
-                Prefs.setTrLangs(this, tag, "en")
-                filterApps(searchInput.text.toString(), allowAutoLaunch = false)
-            }
-        }
-        return QuickRow.Panel(title = str(R.string.quick_pick_title), options = options)
-    }
-
-    private fun copyToClipboard(text: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("translation", text))
-        if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this, str(R.string.quick_copied), Toast.LENGTH_SHORT).show()
     }
 
     // --- Search mode (apps / web / gemini) ---
@@ -2516,6 +2447,5 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         private const val KEYBOARD_MIN_DOCKED_DP = 100f
         private const val MUSIC_PAUSE_GRACE_MS = 10 * 60_000L
         private const val FLOATING_KEYBOARD_DP = 345f
-        private const val QUICK_DEBOUNCE_MS = 450L
     }
 }

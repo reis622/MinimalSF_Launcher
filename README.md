@@ -6,20 +6,10 @@ This is a fork of [DHIRAJ-J-S/MinimalSF_Launcher](https://github.com/DHIRAJ-J-S/
 - **Easy calling:** type `.` followed by a name to search your contacts. A space the keyboard adds after the `.` is ignored, and matching is Turkish-aware. Each result has inline **Ara** (call), **Mesaj** (SMS) and **WP** (WhatsApp) buttons. A lone `.` shows the last 15 calls, marked as incoming, outgoing, missed or rejected; private numbers are hidden. Contacts and call-log access are asked for at runtime, the first time you use the `.` search.
 - **Hideable to-do list:** tap the "todo" header (chevron) to collapse or expand the to-do list. The collapsed state is remembered, and the list starts collapsed so the home screen has more room.
 - **Map search:** type `?map` followed by a place, e.g. `?map kadıköy`. One row, "Haritada ara: kadıköy", appears; tap it or press Enter to open a Google Maps search. A space the keyboard adds after `?` is ignored.
-- **Offline translation (translate build only):** type `?tr` followed by text to translate it on the device with ML Kit. By default the pair is your system language and English: text in the system language goes to English, anything else goes to the system language. If your system language is English, you are asked once which language to use. If the language pack is not on the phone yet, the launcher asks before downloading it (~35 MB). Tap the translated text to copy it. Settings → search & keyboard → **Çeviri dilleri** changes both languages.
 
-### Which APK to download
+This branch (`main`) is the **lite** build: it has no translation feature, no ML Kit libraries and no internet permission. The translate build, which adds offline `?tr` translation, lives on the [`contacts-recent-calls`](https://github.com/reis622/MinimalSF_Launcher/tree/contacts-recent-calls) branch and in the [fork releases](https://github.com/reis622/MinimalSF_Launcher/releases).
 
-Both builds share the same application ID, so install one or the other.
-
-| Build | File | Translation (`?tr`) | Internet permission |
-|---|---|---|---|
-| Lite | `MinimalSF-fork-v18-lite.apk` | No | No |
-| Translate | `MinimalSF-fork-v18-translate-arm64-v8a.apk` (most phones) | Yes | Yes, only for language pack downloads |
-
-Other CPU types: `MinimalSF-fork-v18-translate-armeabi-v7a.apk`, `-x86.apk`, `-x86_64.apk`.
-
-Get them from the [fork releases](https://github.com/reis622/MinimalSF_Launcher/releases).
+**Download:** lite build [`MinimalSF-fork-v18-lite.apk`](https://github.com/reis622/MinimalSF_Launcher/releases) from the fork releases.
 
 ---
 
@@ -166,8 +156,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 
 ## 🛡️ Privacy
 
-- 🚫 **Zero network (lite build)** - the lite build of this fork has no internet permission. Optional font downloads are fetched by Google Play services, not by the app
-- 🌐 **Translate build** - has the internet permission only to download ML Kit language packs (about 35 MB each, only after you confirm). Translation itself runs on the device
+- 🚫 **Zero network** - this lite build has no internet permission. Optional font downloads are fetched by Google Play services, not by the app
 - 🚫 **Zero tracking** - no analytics, no telemetry, no data collection
 - 🚫 **Zero ads** - completely ad-free, forever
 - 🚫 **Zero location** - no GPS or location access

@@ -12,35 +12,13 @@ android {
         minSdk 26
         targetSdk 36
         versionCode 27
-        versionName "1.3.4"
+        versionName "1.3.4-fork.2"
     }
 
     // F-Droid: don't embed the Google-encrypted dependency metadata block in the APK
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
-    }
-
-    flavorDimensions += "edition"
-    productFlavors {
-        // Same applicationId for both: the user installs one or the other
-        lite {
-            dimension "edition"
-            versionNameSuffix "-fork.2"
-        }
-        translate {
-            dimension "edition"
-            versionNameSuffix "-fork.2-translate"
-        }
-    }
-
-    splits {
-        abi {
-            enable true
-            reset()
-            include "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
-            universalApk false
-        }
     }
 
     buildTypes {
@@ -71,7 +49,4 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
-    // "?tr": on-device translation and language detection (models are downloaded on demand)
-    translateImplementation 'com.google.mlkit:translate:17.0.3'
-    translateImplementation 'com.google.mlkit:language-id:17.0.6'
 }

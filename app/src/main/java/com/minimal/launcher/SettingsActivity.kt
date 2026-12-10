@@ -208,24 +208,6 @@ class SettingsActivity : AppCompatActivity() {
         row(str(R.string.floating_keyboard_side_landscape), { if (Prefs.floatingKeyboardLeft(this)) str(R.string.left) else str(R.string.right) }) {
             Prefs.setFloatingKeyboardLeft(this, !Prefs.floatingKeyboardLeft(this)); refresh()
         }
-        if (TranslationFlavor.ENABLED) row(str(R.string.translate_languages), {
-            QuickTranslate.pair(this)?.let { "[${QuickTranslate.name(it.first)} ↔ ${QuickTranslate.name(it.second)}]" } ?: str(R.string.translate_not_set)
-        }) { pickTranslateLanguages() }
-    }
-
-    /** "?tr" languages: pick the first, then the second (never the same one). Both are saved together. */
-    private fun pickTranslateLanguages() {
-        val all = QuickTranslate.languages()
-        val current = QuickTranslate.pair(this)
-        MinimalDialog.singleChoice(this, title = str(R.string.translate_language_1), items = all.map { it.second }.toTypedArray(),
-            checkedIndex = all.indexOfFirst { it.first == current?.first }) { i ->
-            val first = all[i].first
-            val rest = all.filter { it.first != first }
-            MinimalDialog.singleChoice(this, title = str(R.string.translate_language_2), items = rest.map { it.second }.toTypedArray(),
-                checkedIndex = rest.indexOfFirst { it.first == current?.second }) { j ->
-                Prefs.setTrLangs(this, first, rest[j].first); refresh()
-            }
-        }
     }
 
     private fun addHomeRows() {
