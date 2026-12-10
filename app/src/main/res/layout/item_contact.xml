@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contact / recent-call row. Marker and time are only shown for recent calls (GONE otherwise,
+     so a contacts-search row keeps the v13/v14 look). WP keeps its slot when missing (INVISIBLE). -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="52dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingHorizontal="4dp">
+
+    <ImageView
+        android:id="@+id/contactMarker"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginEnd="8dp"
+        android:scaleType="fitCenter"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/contactName"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textColor="@color/grey_text"
+        android:textSize="14sp"
+        android:fontFamily="monospace"
+        android:singleLine="true"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/contactTime"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:gravity="end|center_vertical"
+        android:paddingStart="6dp"
+        android:textColor="@color/grey_text"
+        android:textSize="13sp"
+        android:fontFamily="monospace"
+        android:singleLine="true"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/contactCall"
+        android:layout_width="52dp"
+        android:layout_height="match_parent"
+        android:minHeight="48dp"
+        android:gravity="center"
+        android:text="@string/contact_call"
+        android:textColor="@color/grey_text"
+        android:textSize="13sp"
+        android:fontFamily="monospace"
+        android:background="@drawable/ripple_borderless" />
+
+    <TextView
+        android:id="@+id/contactSms"
+        android:layout_width="68dp"
+        android:layout_height="match_parent"
+        android:minHeight="48dp"
+        android:gravity="center"
+        android:text="@string/contact_sms"
+        android:textColor="@color/grey_text"
+        android:textSize="13sp"
+        android:fontFamily="monospace"
+        android:background="@drawable/ripple_borderless" />
+
+    <TextView
+        android:id="@+id/contactWhatsapp"
+        android:layout_width="48dp"
+        android:layout_height="match_parent"
+        android:minHeight="48dp"
+        android:gravity="center"
+        android:text="@string/contact_wa"
+        android:textColor="@color/grey_text"
+        android:textSize="13sp"
+        android:fontFamily="monospace"
+        android:background="@drawable/ripple_borderless" />
+</LinearLayout>

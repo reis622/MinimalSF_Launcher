@@ -1,5 +1,6 @@
 package com.minimal.launcher
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityOptions
@@ -47,6 +48,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -133,6 +135,21 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var todoAdapter: InlineTodoAdapter
 
     private lateinit var adapter: AppAdapter
+    // "." search: contacts shown in the same list, with their own rows and no auto-launch
+    private val contactAdapter = ContactAdapter(
+        onCall = { callContact(it) },
+        onSms = { smsContact(it) },
+        onWhatsApp = { whatsAppContact(it) }
+    )
+    private var noMatchIsHint = false
+    /** True while the lone-"." recent-call list is the one on screen. */
+    private var showingRecentCalls = false
+    private val contactsPermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        onContactsPermissionResult()
+    }
+    private val callLogPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        onCallLogPermissionResult()
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var autoLaunchRunnable: Runnable? = null
     private var launchWatchdog: Runnable? = null
@@ -401,6 +418,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         })
 
         Prefs.registerListener(this, prefsListener)
+        ContactsSearch.onChanged = {
+            if (!isDestroyed && searchMode == SearchMode.APPS && ContactsSearch.queryOf(searchInput.text.toString()) != null)
+                filterApps(searchInput.text.toString(), allowAutoLaunch = false)
+        }
+        RecentCalls.onChanged = {
+            val q = if (::searchInput.isInitialized) ContactsSearch.queryOf(searchInput.text.toString()) else null
+            if (!isDestroyed && searchMode == SearchMode.APPS && q != null && q.isEmpty())
+                filterApps(searchInput.text.toString(), allowAutoLaunch = false)
+        }
         AppRepository.addListener(appsListener)
         AppRepository.init(this)
 
@@ -418,6 +444,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     override fun onDestroy() {
         Prefs.unregisterListener(this, prefsListener)
+        ContactsSearch.onChanged = null
+        RecentCalls.onChanged = null
         watchWallpaperColours(false)
         AppRepository.removeListener(appsListener)
         try { unregisterReceiver(unlockReceiver) } catch (_: Exception) {}
@@ -952,6 +980,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         fitClock()
 
         adapter.setTypeface(tf, m)
+        contactAdapter.setTypeface(tf, m)
         todoAdapter.setTypeface(tf, m)
         scrubber.setTypeface(tf)
 
@@ -1738,6 +1767,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
         if (q.isNotEmpty() && showingAllApps) setAllAppsMode(false)
         updateWallpaperDim()
+        // "." prefix (apps mode only): contacts instead of apps. Never auto-launches.
+        val contactQuery = if (searchMode == SearchMode.APPS) ContactsSearch.queryOf(raw) else null
+        if (contactQuery != null) {
+            // Lone "." : recent calls. A name after "." : existing contacts search.
+            if (contactQuery.isEmpty()) showRecentCalls() else {
+                showingRecentCalls = false
+                showContacts(contactQuery)
+            }
+            return
+        }
+        leaveContactsMode()
         // App results and single-match auto-launch only belong to apps mode; web / gemini wait for IME submit
         if (searchMode != SearchMode.APPS) {
             bestMatch = null
@@ -1968,6 +2008,184 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             autoLaunchBar.visibility = View.GONE
             homeTipView.visibility = View.GONE
             cancelAutoLaunch()
+        }
+    }
+
+    // --- Contacts search ("." prefix) ---
+
+    /**
+     * Lone "." in apps mode: the last 15 calls. Does not change contacts search for ".name".
+     * Reloads the call log each time this screen is entered again.
+     */
+    private fun showRecentCalls() {
+        bestMatch = null
+        if (appList.adapter !== contactAdapter) appList.adapter = contactAdapter
+        val entering = !showingRecentCalls
+        showingRecentCalls = true
+        if (!RecentCalls.hasPermission(this)) {
+            contactAdapter.update(emptyList(), "")
+            noMatch.setText(R.string.call_log_permission_hint)
+            noMatch.setOnClickListener { onCallLogHintClick() }
+            noMatchIsHint = true
+            showResults(Results.NO_MATCH)
+            if (!Prefs.callLogPermAsked(this) && !activityStopped) {
+                Prefs.setCallLogPermAsked(this)
+                requestCallLogPermission()
+            }
+            return
+        }
+        restoreNoMatch()
+        if (entering) RecentCalls.refresh(this)
+        val calls = RecentCalls.cached()
+        if (calls == null) {
+            contactAdapter.update(emptyList(), "")
+            showResults(Results.LIST)
+            return
+        }
+        contactAdapter.update(calls, "", ContactsSearch.whatsappPackage(this) != null)
+        if (calls.isEmpty()) {
+            showResults(Results.NO_MATCH)
+        } else {
+            appList.scrollToPosition(0)
+            showResults(Results.LIST)
+        }
+    }
+
+    private fun requestCallLogPermission() {
+        try {
+            callLogPermLauncher.launch(Manifest.permission.READ_CALL_LOG)
+        } catch (_: Exception) {}
+    }
+
+    private fun onCallLogHintClick() {
+        if (shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG) || !Prefs.callLogPermAsked(this)) {
+            requestCallLogPermission()
+        } else {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun onCallLogPermissionResult() {
+        RecentCalls.invalidate()
+        showingRecentCalls = false // treat the return as entering, so it loads
+        if (!::searchInput.isInitialized || isDestroyed) return
+        val t = searchInput.text.toString()
+        if (searchMode == SearchMode.APPS && ContactsSearch.queryOf(t)?.isEmpty() == true) {
+            filterApps(t, allowAutoLaunch = false)
+        }
+    }
+
+    private fun showContacts(name: String) {
+        bestMatch = null // Enter must not open an app from an earlier query
+        if (appList.adapter !== contactAdapter) appList.adapter = contactAdapter
+        if (!ContactsSearch.hasPermission(this)) {
+            contactAdapter.update(emptyList(), "")
+            noMatch.setText(R.string.contacts_permission_hint)
+            noMatch.setOnClickListener { onContactsHintClick() }
+            noMatchIsHint = true
+            showResults(Results.NO_MATCH)
+            // Asked once, the first time "." is typed; after that the hint is tappable
+            if (!Prefs.contactsPermAsked(this) && !activityStopped) {
+                Prefs.setContactsPermAsked(this)
+                requestContactsPermissions()
+            }
+            return
+        }
+        restoreNoMatch()
+        ContactsSearch.refresh(this)
+        val all = ContactsSearch.cached()
+        // A lone "." (or contacts still loading) shows an empty list
+        if (name.isEmpty() || all == null) {
+            contactAdapter.update(emptyList(), name)
+            showResults(Results.LIST)
+            return
+        }
+        val found = ContactsSearch.search(all, name)
+        contactAdapter.update(found, name, ContactsSearch.whatsappPackage(this) != null)
+        if (found.isEmpty()) {
+            showResults(Results.NO_MATCH)
+        } else {
+            appList.scrollToPosition(0)
+            showResults(Results.LIST)
+        }
+    }
+
+    /** Back to the app list (and the normal "no match" text) when the query isn't a contacts one. */
+    private fun leaveContactsMode() {
+        showingRecentCalls = false
+        if (appList.adapter === contactAdapter) appList.adapter = adapter
+        restoreNoMatch()
+    }
+
+    private fun restoreNoMatch() {
+        if (!noMatchIsHint) return
+        noMatch.setText(R.string.no_match)
+        noMatch.setOnClickListener(null)
+        noMatch.isClickable = false
+        noMatchIsHint = false
+    }
+
+    private fun requestContactsPermissions() {
+        val perms = mutableListOf(Manifest.permission.READ_CONTACTS)
+        // Optional: lets Ara call straight away instead of opening the dialer
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            perms += Manifest.permission.CALL_PHONE
+        }
+        try { contactsPermLauncher.launch(perms.toTypedArray()) } catch (_: Exception) {}
+    }
+
+    private fun onContactsHintClick() {
+        if (shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS) || !Prefs.contactsPermAsked(this)) {
+            requestContactsPermissions()
+        } else {
+            // Denied with "don't ask again": only the app's settings page can grant it now
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun onContactsPermissionResult() {
+        ContactsSearch.invalidate()
+        if (!::searchInput.isInitialized || isDestroyed) return
+        val t = searchInput.text.toString()
+        if (searchMode == SearchMode.APPS && ContactsSearch.queryOf(t) != null) filterApps(t, allowAutoLaunch = false)
+    }
+
+    private fun startContactIntent(intent: Intent, name: String): Boolean {
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            Toast.makeText(this, str(R.string.can_t_open, name), Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    private fun callContact(c: ContactInfo) {
+        val direct = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val uri = Uri.fromParts("tel", c.number.trim(), null)
+        // Call straight away when allowed, otherwise (or if that fails) open the dialer
+        if (direct) {
+            try { startActivity(Intent(Intent.ACTION_CALL, uri)); return } catch (_: Exception) {}
+        }
+        startContactIntent(Intent(Intent.ACTION_DIAL, uri), c.name)
+    }
+
+    private fun smsContact(c: ContactInfo) {
+        startContactIntent(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", c.number.trim(), null)), c.name)
+    }
+
+    private fun whatsAppContact(c: ContactInfo) {
+        val digits = ContactsSearch.whatsappDigits(c.number) ?: return
+        val pkg = ContactsSearch.whatsappPackage(this) ?: return
+        val chat = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).setPackage(pkg)
+        try {
+            startActivity(chat)
+        } catch (_: Exception) {
+            startContactIntent(Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?phone=$digits")).setPackage(pkg), c.name)
         }
     }
 

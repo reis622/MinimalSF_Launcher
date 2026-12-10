@@ -16,4 +16,6 @@
     <color name="grey_444">#FF444444</color>
     <color name="grey_333">#FF333333</color>
     <bool name="light_bars">false</bool>
+    <color name="soft_red">#FFE08A8A</color>
+    <color name="soft_red_bright">#FFEC9696</color>
 </resources>

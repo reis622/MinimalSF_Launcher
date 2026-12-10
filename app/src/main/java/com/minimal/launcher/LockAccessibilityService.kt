@@ -20,6 +20,11 @@ class LockAccessibilityService : AccessibilityService() {
     private var setTextDone = false
     private var setTextFailed = false
     private var lastArmedQuery: String? = null
+    /** True once IME_ENTER or a send click has been issued for this arming. */
+    private var sendActionIssued = false
+    /** Waiting to confirm that IME_ENTER actually cleared the composer. */
+    private var awaitingImeEnterResult = false
+    private var imeEnterAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val retryRunnable = object : Runnable {
         override fun run() {
@@ -29,6 +34,7 @@ class LockAccessibilityService : AccessibilityService() {
                 lastArmedQuery = query
                 setTextDone = false
                 setTextFailed = false
+                resetSendAttemptState()
             }
             tryFillAndSend(query)
             if (!GeminiAutoSend.sent.get() && GeminiAutoSend.queryIfArmed(this@LockAccessibilityService) != null) {
@@ -62,7 +68,8 @@ class LockAccessibilityService : AccessibilityService() {
             lastArmedQuery = query
             setTextDone = false
             setTextFailed = false
-            DebugLog.add("gemini", "new arm q='$query' — reset set-text state")
+            resetSendAttemptState()
+            DebugLog.add("gemini", "new arm q='$query' — reset set-text/send state")
         }
         DebugLog.add("gemini", "event type=$type pkg=$pkg q='$query' setTextDone=$setTextDone")
         tryFillAndSend(query)
@@ -80,6 +87,7 @@ class LockAccessibilityService : AccessibilityService() {
         )
 
         private const val RETRY_MS = 250L
+        private const val IME_ENTER_VERIFY_MS = 1500L
 
         private val SEND_PHRASES = listOf(
             "send", "submit", "gönder", "gonder", "mesaj gönder", "mesaj gonder",
@@ -139,12 +147,19 @@ class LockAccessibilityService : AccessibilityService() {
 
     /** Called from [GeminiAutoSend.arm] so retries start even if window events are delayed after unlock. */
     fun onArmed() {
+        resetSendAttemptState()
         handler.removeCallbacks(retryRunnable)
         handler.post(retryRunnable)
     }
 
     fun onDisarmed() {
         handler.removeCallbacks(retryRunnable)
+    }
+
+    private fun resetSendAttemptState() {
+        sendActionIssued = false
+        awaitingImeEnterResult = false
+        imeEnterAt = 0L
     }
 
     private fun scheduleRetry() {
@@ -211,19 +226,83 @@ class LockAccessibilityService : AccessibilityService() {
                     input.recycle()
                 }
             }
-            // Never press send until the input field itself contains our text.
-            if (!inComposer) {
+            if (GeminiAutoSend.sent.get()) return
+
+            // One-shot in-flight IME_ENTER: only verify, never send again during the window.
+            if (awaitingImeEnterResult) {
+                val waited = System.currentTimeMillis() - imeEnterAt
+                DebugLog.add("gemini", "awaiting IME_ENTER verify waited=${waited}ms")
+                if (isComposerConsumed(query, afterSetText = true)) {
+                    stopSessionAfterSuccess("IME_ENTER composer cleared/gone/changed")
+                    return
+                }
+                if (waited < IME_ENTER_VERIFY_MS) {
+                    DebugLog.add("gemini", "IME_ENTER verify window still open — wait, no fallback")
+                    return
+                }
+                DebugLog.add("gemini", "IME_ENTER did not clear composer within ${IME_ENTER_VERIFY_MS}ms")
+                awaitingImeEnterResult = false
+            }
+
+            if (!inComposer && !sendActionIssued) {
                 DebugLog.add("gemini", "composer does not yet contain query — wait, do not press")
                 return
             }
+
+            // If the composer is already empty (hint is not leftover text), stop; do not fall back.
+            if ((setTextDone || sendActionIssued) && isComposerConsumed(query, afterSetText = true)) {
+                stopSessionAfterSuccess("composer already cleared, skip further send")
+                return
+            }
+
+            // After SET_TEXT is verified, try ACTION_IME_ENTER on the composer once.
+            if (inComposer && !sendActionIssued && !GeminiAutoSend.sent.get()) {
+                val composer = findCurrentComposer()
+                if (composer == null) {
+                    DebugLog.add("gemini", "composer not found for IME_ENTER")
+                } else {
+                    try {
+                        val value = composerValue(composer)
+                        if (value.isEmpty() || !textsMatch(value, query)) {
+                            if (isComposerConsumed(query, afterSetText = true)) {
+                                stopSessionAfterSuccess("composer cleared before IME_ENTER")
+                                return
+                            }
+                        } else if (performImeEnter(composer)) {
+                            sendActionIssued = true
+                            awaitingImeEnterResult = true
+                            imeEnterAt = System.currentTimeMillis()
+                            DebugLog.add("gemini", "IME_ENTER issued — verify composer within ${IME_ENTER_VERIFY_MS}ms")
+                            if (isComposerConsumed(query, afterSetText = true)) {
+                                stopSessionAfterSuccess("IME_ENTER immediate clear")
+                                return
+                            }
+                            return
+                        } else {
+                            DebugLog.add("gemini", "IME_ENTER unsupported or returned false — will fall back to button")
+                        }
+                    } finally {
+                        composer.recycle()
+                    }
+                }
+            }
+
+            // Button fallback only if the query is still in the composer.
+            if (isComposerConsumed(query, afterSetText = setTextDone || sendActionIssued)) {
+                stopSessionAfterSuccess("skip fallback, composer already gone")
+                return
+            }
+            if (GeminiAutoSend.sent.get()) return
+
             for (root in roots) {
                 val pkg = root.packageName?.toString() ?: continue
                 if (pkg !in GEMINI_PACKAGES) continue
                 val send = findSendNode(root, query)
                 if (send == null) {
-                    DebugLog.add("gemini", "composer has query in $pkg but no verified send button — press nothing")
+                    DebugLog.add("gemini", "composer has query in $pkg but no verified send button — will retry")
                     continue
                 }
+                DebugLog.add("gemini", "fallback: pressing verified send button")
                 pressSendOnce(send)
                 send.recycle()
                 return
@@ -259,7 +338,7 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     private fun pressSendOnce(send: AccessibilityNodeInfo) {
-        if (!GeminiAutoSend.sent.compareAndSet(false, true)) {
+        if (GeminiAutoSend.sent.get()) {
             DebugLog.add("gemini", "send already done — ignore")
             return
         }
@@ -267,12 +346,17 @@ class LockAccessibilityService : AccessibilityService() {
         val desc = send.contentDescription?.toString()
         val r = Rect().also { send.getBoundsInScreen(it) }
         DebugLog.add("gemini", "send once id=$id desc=$desc clickable=${send.isClickable} bounds=$r")
-        val clicked = clickNode(send, r)
+        sendActionIssued = true
+        val clicked = clickSendControl(send, r)
         if (clicked) {
+            if (!GeminiAutoSend.sent.compareAndSet(false, true)) {
+                DebugLog.add("gemini", "send already marked — ignore extra click")
+                return
+            }
+            DebugLog.add("gemini", "send press finished ok — stop session, no retry")
             GeminiAutoSend.clear(this)
-            DebugLog.add("gemini", "send press finished ok")
+            handler.removeCallbacks(retryRunnable)
         } else {
-            GeminiAutoSend.sent.set(false)
             DebugLog.add("gemini", "send press failed — will retry")
         }
     }
@@ -364,6 +448,98 @@ class LockAccessibilityService : AccessibilityService() {
         return out
     }
 
+    private fun findCurrentComposer(): AccessibilityNodeInfo? {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        try {
+            roots += allWindowRoots()
+            rootInActiveWindow?.let { roots += it }
+            for (root in roots) {
+                val pkg = root.packageName?.toString() ?: continue
+                if (pkg !in GEMINI_PACKAGES) continue
+                findComposer(root)?.let { return it }
+            }
+            return null
+        } finally {
+            roots.forEach { try { it.recycle() } catch (_: Exception) {} }
+        }
+    }
+
+    /**
+     * True when the send went through: composer text is gone (hint is not leftover text),
+     * or the composer node disappeared or its value changed away from our query.
+     */
+    private fun isComposerConsumed(query: String, afterSetText: Boolean): Boolean {
+        val composer = findCurrentComposer()
+        if (composer == null) {
+            if (afterSetText || sendActionIssued) {
+                DebugLog.add("gemini", "composer node gone — treat as sent")
+                return true
+            }
+            DebugLog.add("gemini", "composer not on screen yet")
+            return false
+        }
+        try {
+            val value = composerValue(composer)
+            if (value.isEmpty()) {
+                DebugLog.add("gemini", "composer empty after ignoring hint — treat as sent")
+                return true
+            }
+            if (!textsMatch(value, query)) {
+                DebugLog.add("gemini", "composer changed to '$value' (not our query) — treat as sent")
+                return true
+            }
+            DebugLog.add("gemini", "composer still holds query value='$value'")
+            return false
+        } finally {
+            composer.recycle()
+        }
+    }
+
+    /** API 30+: IME enter on the composer itself, only if the action is advertised. */
+    private fun performImeEnter(node: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            DebugLog.add("gemini", "IME_ENTER skipped: API ${Build.VERSION.SDK_INT} < 30")
+            return false
+        }
+        val imeEnterId = AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id
+        val supported = node.actionList.any { it.id == imeEnterId }
+        DebugLog.add(
+            "gemini",
+            "IME_ENTER in actionList=$supported focused=${node.isFocused} api=${Build.VERSION.SDK_INT}"
+        )
+        if (!supported) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val ok = node.performAction(imeEnterId)
+        DebugLog.add("gemini", "IME_ENTER performAction=$ok")
+        return ok
+    }
+
+    private fun stopSessionAfterSuccess(reason: String) {
+        GeminiAutoSend.sent.set(true)
+        awaitingImeEnterResult = false
+        sendActionIssued = true
+        DebugLog.add("gemini", "send verified ($reason) — stop session, no retry")
+        GeminiAutoSend.clear(this)
+        handler.removeCallbacks(retryRunnable)
+    }
+
+    /**
+     * Prefer the clickable ancestor of a verified send-button id; only then the node
+     * itself; gesture last. Never both a successful click and a gesture.
+     */
+    private fun clickSendControl(node: AccessibilityNodeInfo, bounds: Rect): Boolean {
+        if (clickParent(node)) {
+            DebugLog.add("gemini", "clicked clickable ancestor of send id=${node.viewIdResourceName}")
+            return true
+        }
+        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            DebugLog.add("gemini", "ACTION_CLICK on send node ok")
+            return true
+        }
+        DebugLog.add("gemini", "ancestor and node click failed, dispatchGesture at ${bounds.centerX()},${bounds.centerY()}")
+        return tapGesture(bounds)
+    }
+
     /**
      * ACTION_CLICK first; only if that (and a clickable parent) returns false do we
      * dispatch a gesture. Never both on the same successful attempt.
@@ -452,9 +628,28 @@ class LockAccessibilityService : AccessibilityService() {
             } else emptyList()
             val pick = when {
                 inPill.isNotEmpty() -> inPill.maxBy { it.second.right }
-                verified.size == 1 -> verified[0]
+                verified.isNotEmpty() -> {
+                    // Loosened: layouts differ; a verified send outside the pill is still OK.
+                    // Prefer a resource-id match, then the one closest to the composer.
+                    DebugLog.add("gemini", "no send in pill; using verified send anyway count=${verified.size}")
+                    val byId = verified.filter { n ->
+                        val id = n.first.viewIdResourceName.orEmpty().lowercase()
+                        (id.contains("send") || id.contains("submit")) &&
+                            !id.contains("resend") && !id.contains("sender") && !id.contains("feedback")
+                    }
+                    val pool = byId.ifEmpty { verified }
+                    if (pill != null) {
+                        pool.minBy { (_, r) ->
+                            val dy = kotlin.math.abs(r.centerY() - pill.centerY())
+                            val dx = kotlin.math.abs(r.left - pill.right)
+                            dy + dx
+                        }
+                    } else {
+                        pool.maxBy { it.second.right }
+                    }
+                }
                 else -> {
-                    DebugLog.add("gemini", "verified sends=${verified.size} but none in composer pill — press nothing")
+                    DebugLog.add("gemini", "no verified send button")
                     return null
                 }
             }

@@ -175,6 +175,14 @@ object Prefs {
     fun homeTipShown(c: Context) = p(c).getBoolean("home_tip_shown", false)
     fun setHomeTipShown(c: Context) { p(c).edit().putBoolean("home_tip_shown", true).apply() }
 
+    /** The contacts permission prompt for the "." search is only raised on its own once. */
+    fun contactsPermAsked(c: Context) = p(c).getBoolean("contacts_perm_asked", false)
+    fun setContactsPermAsked(c: Context) { p(c).edit().putBoolean("contacts_perm_asked", true).apply() }
+
+    /** The call-log permission prompt for a lone "." is only raised on its own once. */
+    fun callLogPermAsked(c: Context) = p(c).getBoolean("call_log_perm_asked", false)
+    fun setCallLogPermAsked(c: Context) { p(c).edit().putBoolean("call_log_perm_asked", true).apply() }
+
     fun musicTipShown(c: Context) = p(c).getBoolean("music_tip_shown", false)
     fun setMusicTipShown(c: Context) { p(c).edit().putBoolean("music_tip_shown", true).apply() }
 

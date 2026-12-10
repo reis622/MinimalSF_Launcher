@@ -223,4 +223,9 @@
     <string name="search_mode_gemini">gemini</string>
     <string name="expand_todo">expand todo</string>
     <string name="collapse_todo">collapse todo</string>
+    <string name="contact_call" translatable="false">Ara</string>
+    <string name="contact_sms" translatable="false">Mesaj</string>
+    <string name="contact_wa" translatable="false">WP</string>
+    <string name="contacts_permission_hint">allow contacts access to search contacts</string>
+    <string name="call_log_permission_hint" translatable="false">Son aramalar için arama kaydı iznine izin ver</string>
 </resources>

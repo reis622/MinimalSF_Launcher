@@ -20,6 +20,9 @@
         <package android:name="com.google.android.apps.wellbeing" />
         <package android:name="com.samsung.android.forest" />
         <package android:name="com.sec.android.app.sbrowser" />
+        <!-- WP button on contact results: only shown when WhatsApp is installed -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <intent>
@@ -42,6 +45,10 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Optional: "call contact" gestures call directly when granted, otherwise open the dialer -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- "." search: contacts by name. Asked at runtime the first time a search starts with "." -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Lone "." : recent calls. Asked at runtime the first time a lone "." is shown -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- Optional screen time. Granted by the user under Settings → Usage access; data stays on device. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
