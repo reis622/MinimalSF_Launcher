@@ -3,23 +3,27 @@
 This is a fork of [DHIRAJ-J-S/MinimalSF_Launcher](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher). All credit for the original launcher goes to that project.
 
 - **Three-mode search bar:** a mode icon next to the search bar switches between app search, web search (opens Samsung Internet, or the default browser if Samsung Internet is not installed) and Gemini (sends the query to Gemini). Single-match auto-launch stays in app mode.
-- **Easy calling:** type `.` followed by a name to search your contacts. A space the keyboard adds after the `.` is ignored, and matching is Turkish-aware. Each result has inline **Ara** (call), **Mesaj** (SMS) and **WP** (WhatsApp) buttons. A lone `.` shows the last 15 calls, marked as incoming, outgoing, missed or rejected; private numbers are hidden. Contacts and call-log access are asked for at runtime, the first time you use the `.` search.
+- **Easy calling:** type `.` followed by a name to search your contacts. A space the keyboard adds after the `.` is ignored, and matching is Turkish-aware. Each result has inline **Ara** (call), **Mesaj** (SMS) and **WP** (WhatsApp) buttons. A lone `.` shows the last 15 calls, marked as incoming, outgoing, missed or rejected; private numbers are hidden. Contacts and call-log access are asked for at runtime, the first time you use the `.` search. The list is refreshed when the launcher comes back to the front, shown as soon as it finishes loading, and retried once if the call log is temporarily unavailable, so the first `.` shows the latest calls.
 - **Hideable to-do list:** tap the "todo" header (chevron) to collapse or expand the to-do list. The collapsed state is remembered, and the list starts collapsed so the home screen has more room.
 - **Map search:** type `?map` followed by a place, e.g. `?map kadıköy`. One row, "Haritada ara: kadıköy", appears; tap it or press Enter to open a Google Maps search. A space the keyboard adds after `?` is ignored.
-- **Offline translation (translate build only):** type `?tr` followed by text to translate it on the device with ML Kit. By default the pair is your system language and English: text in the system language goes to English, anything else goes to the system language. If your system language is English, you are asked once which language to use. If the language pack is not on the phone yet, the launcher asks before downloading it (~35 MB). Tap the translated text to copy it. Settings → search & keyboard → **Çeviri dilleri** changes both languages.
+- **Translation with DeepL (translate build only):** type `?tr` to enter a sticky translation mode right away. The mode button shows a translate icon and the field shows the hint "Çevrilecek metni yaz". Everything you type after that is translated with the DeepL API, which needs an internet connection. DeepL picks the direction between the two languages in your pair. By default the pair is your system language and English; if your system language is English, you are asked once which language to use. Names and quoted words are kept as they are, common abbreviations and slang are expanded, and a missing final period is added before translating. The result line shows the languages and "deepl"; tap it to copy the translation. The clear button clears the text and stays in the mode. On an empty field, the clear button, backspace, the mode button or Back leaves the mode.
+  - Each user enters their own DeepL API key in Settings → search & keyboard → **DeepL API key**. No key is bundled with the app; the key is stored only on the device and is sent only to DeepL. Without a key, `?tr` shows a hint to enter one. Settings → search & keyboard → **Çeviri dilleri** changes both languages.
+- **Phone info (`?sys`):** type `?sys` in app search to see the phone model and processor with core count, storage and RAM used / total with free space, the Android version with uptime, and the live network speed. The list refreshes once a second while it is shown. It only reads system info and needs no new permissions. The rows use the same compact style as a `?tr` result.
+- **Calendar from the date:** tap the date on the home screen to open the default calendar app.
+- **Hide app shortcuts from search:** long-press a shortcut in search and choose "aramadan kaldır". Hidden shortcuts can be brought back in Settings → "gizlenen kısayollar".
+- **Links in web mode:** in web mode, a typed link (`https://…` or a domain such as `example.com`) opens directly instead of being searched. The search field uses a URL keyboard in web mode, so the keyboard does not add a space after "." and break links. Pressing Enter with an empty field in web mode opens the default browser app.
 
 ### Which APK to download
 
 Both builds share the same application ID, so install one or the other.
 
+The current release is [v1.3.4-fork.3](https://github.com/reis622/MinimalSF_Launcher/releases/tag/v1.3.4-fork.3) (fork v27). It attaches the lite build:
+
 | Build | File | Translation (`?tr`) | Internet permission |
 |---|---|---|---|
-| Lite | `MinimalSF-fork-v18-lite.apk` | No | No |
-| Translate | `MinimalSF-fork-v18-translate-arm64-v8a.apk` (most phones) | Yes | Yes, only for language pack downloads |
+| Lite | `MinimalSF-fork-v27-lite.apk` | No | No |
 
-Other CPU types: `MinimalSF-fork-v18-translate-armeabi-v7a.apk`, `-x86.apk`, `-x86_64.apk`.
-
-Get them from the [fork releases](https://github.com/reis622/MinimalSF_Launcher/releases).
+Get it from the [fork releases](https://github.com/reis622/MinimalSF_Launcher/releases).
 
 ---
 
@@ -167,7 +171,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 ## 🛡️ Privacy
 
 - 🚫 **Zero network (lite build)** - the lite build of this fork has no internet permission. Optional font downloads are fetched by Google Play services, not by the app
-- 🌐 **Translate build** - has the internet permission only to download ML Kit language packs (about 35 MB each, only after you confirm). Translation itself runs on the device
+- 🌐 **Translate build** - has the internet permission to send `?tr` text to the DeepL API with your own DeepL API key (entered in settings; no key is bundled)
 - 🚫 **Zero tracking** - no analytics, no telemetry, no data collection
 - 🚫 **Zero ads** - completely ad-free, forever
 - 🚫 **Zero location** - no GPS or location access
