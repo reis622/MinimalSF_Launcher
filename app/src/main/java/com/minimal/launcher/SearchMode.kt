@@ -18,10 +18,24 @@ object SearchActions {
     const val GEMINI_APP = "com.google.android.apps.bard"
     const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
 
+    private val SCHEME_URL = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
+    // name.tld[:port][/path?query#frag]: letters-only TLD of 2+ chars, no spaces ("3.5", "a.b c" don't match)
+    private val DOMAIN_URL = Regex(
+        "^(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+\\p{L}{2,}(?::\\d+)?(?:[/?#]\\S*)?$"
+    )
+
+    /** The address to open directly when [q] is a URL (https:// is added if missing), else null. */
+    fun asUrl(q: String): String? = when {
+        SCHEME_URL.matches(q) -> q
+        DOMAIN_URL.matches(q) -> "https://$q"
+        else -> null
+    }
+
     fun openWeb(c: Context, query: String): Boolean {
         val q = query.trim()
         if (q.isEmpty()) return false
-        val uri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))
+        val url = asUrl(q)
+        val uri = Uri.parse(url ?: ("https://www.google.com/search?q=" + Uri.encode(q)))
         val view = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             c.startActivity(Intent(view).setPackage(SAMSUNG_INTERNET))
@@ -38,6 +52,29 @@ object SearchActions {
                 return false
             }
         }
+    }
+
+    /**
+     * Web mode with an empty field: open the phone's default browser app itself (no page). Falls back to
+     * Samsung Internet, then to a blank google page.
+     */
+    fun openBrowserApp(c: Context): Boolean {
+        val tries = listOf(
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER),
+            c.packageManager.getLaunchIntentForPackage(SAMSUNG_INTERNET),
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+        )
+        for (i in tries) {
+            if (i == null) continue
+            try {
+                c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                DebugLog.add("web", "opened browser app (empty field)")
+                return true
+            } catch (_: Exception) {}
+        }
+        Toast.makeText(c, c.getString(R.string.can_t_open, "web"), Toast.LENGTH_SHORT).show()
+        DebugLog.add("web", "failed to open browser app (empty field)")
+        return false
     }
 
     /**

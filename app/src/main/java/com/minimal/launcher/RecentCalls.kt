@@ -41,19 +41,42 @@ object RecentCalls {
         cache = null
     }
 
+    private const val RETRY_DELAY_MS = 700L
+    private val waiters = ArrayList<(List<ContactInfo>) -> Unit>()
+
     /** Reload the latest calls in the background. Coalesces overlapping requests. */
-    fun refresh(ctx: Context) {
+    fun refresh(ctx: Context) = refresh(ctx, null, retried = false)
+
+    /**
+     * Reload the latest calls in the background. [done] is posted on the main thread with the loaded
+     * list once this request (or the one it was merged into) has finished. If the load fails, it is
+     * retried once after a short delay.
+     */
+    fun refresh(ctx: Context, done: ((List<ContactInfo>) -> Unit)?) = refresh(ctx, done, retried = false)
+
+    private fun refresh(ctx: Context, done: ((List<ContactInfo>) -> Unit)?, retried: Boolean) {
+        if (done != null) synchronized(waiters) { waiters += done }
         if (!loading.compareAndSet(false, true)) {
             pending.set(true)
             return
         }
         val app = ctx.applicationContext
         executor.execute {
-            val list = try { loadBlocking(app) } catch (_: Exception) { emptyList() }
+            var failed = false
+            val list = try { loadBlocking(app) } catch (_: Exception) { failed = true; emptyList() }
+            if (failed && !retried) {
+                loading.set(false)
+                main.postDelayed({ refresh(app, null, retried = true) }, RETRY_DELAY_MS)
+                return@execute
+            }
             cache = list
             loading.set(false)
-            main.post { onChanged?.invoke() }
-            if (pending.compareAndSet(true, false)) refresh(app)
+            val notify = synchronized(waiters) { waiters.toList().also { waiters.clear() } }
+            main.post {
+                onChanged?.invoke()
+                notify.forEach { it(list) }
+            }
+            if (pending.compareAndSet(true, false)) refresh(app, null, retried = false)
         }
     }
 
@@ -70,13 +93,15 @@ object RecentCalls {
         val out = ArrayList<ContactInfo>(LIMIT)
         val canLookupContacts = ContactsSearch.hasPermission(ctx)
         try {
-            ctx.contentResolver.query(
+            val cursor = ctx.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
                 projection,
                 null,
                 null,
                 "${CallLog.Calls.DATE} DESC"
-            )?.use { c ->
+            )
+            if (cursor == null) throw IllegalStateException("call log unavailable")
+            cursor.use { c ->
                 val iId = c.getColumnIndex(CallLog.Calls._ID)
                 val iNum = c.getColumnIndex(CallLog.Calls.NUMBER)
                 val iName = c.getColumnIndex(CallLog.Calls.CACHED_NAME)
@@ -111,8 +136,9 @@ object RecentCalls {
                     )
                 }
             }
-        } catch (_: Exception) {
-            // Permission revoked mid-query or provider unavailable
+        } catch (e: Exception) {
+            // Permission revoked mid-query: keep what was read. Provider unavailable: report it so it is retried.
+            if (e !is SecurityException) throw e
         }
         return out
     }

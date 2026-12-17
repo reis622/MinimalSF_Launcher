@@ -242,4 +242,8 @@
     <string name="translate_language_1" translatable="false">Çeviri dili (1/2)</string>
     <string name="translate_language_2" translatable="false">Çeviri dili (2/2)</string>
     <string name="translate_not_set" translatable="false">[seç]</string>
+    <string name="remove_from_search" translatable="false">aramadan kaldır</string>
+    <string name="hidden_shortcuts" translatable="false">gizlenen kısayollar</string>
+    <string name="hidden_shortcuts_none" translatable="false">henüz yok.\n\nbir kısayola uzun basıp "aramadan kaldır" seçebilirsin.</string>
+    <string name="hidden_shortcuts_hint" translatable="false">geri getirmek için dokun</string>
 </resources>

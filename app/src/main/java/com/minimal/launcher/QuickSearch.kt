@@ -5,11 +5,11 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * "?" prefix in apps mode: "?map <text>" (Google Maps search) and "?tr <text>" (translation, see
- * [QuickTranslate]). The keyboard's auto-space after "?" is ignored and the keywords are case-insensitive.
+ * "?" prefix in apps mode: "?map <text>" (Google Maps search), "?tr <text>" (translation, see
+ * [QuickTranslate]) and "?sys" (phone info, see [SysInfo]). The keyboard's auto-space after "?" is ignored and the keywords are case-insensitive.
  */
 object QuickSearch {
-    enum class Kind { MAP, TR }
+    enum class Kind { MAP, TR, SYS }
     class Query(val kind: Kind, val text: String)
 
     private const val PREFIX = '?'
@@ -17,19 +17,35 @@ object QuickSearch {
 
     private fun skippable(c: Char) = c.isWhitespace() || c == '\u200B'
 
-    /** Null when [raw] is not a "?map" / "?tr" query. */
+    /** Null when [raw] is not a "?map" / "?tr" / "?sys" query. */
     fun parse(raw: String): Query? {
         val t = raw.trimStart(::skippable)
         if (t.isEmpty() || t[0] != PREFIX) return null
         val rest = t.substring(1).trimStart(::skippable)
         val kind = when {
             keyword(rest, "map") -> Kind.MAP
+            keyword(rest, "sys") -> Kind.SYS
             // Lite build: "?tr" is ordinary text
             keyword(rest, "tr") && TranslationFlavor.ENABLED -> Kind.TR
             else -> return null
         }
-        val word = if (kind == Kind.MAP) 3 else 2
+        val word = if (kind == Kind.TR) 2 else 3
         return Query(kind, rest.substring(word).trim { skippable(it) })
+    }
+
+    /**
+     * Sticky "?tr" mode: if [raw] is "?tr" (the auto-space after "?" ignored, any case), optionally
+     * followed by whitespace and more text, the text after it (empty for exactly "?tr"); otherwise null.
+     * Never in the lite build.
+     */
+    fun trModeText(raw: String): String? {
+        if (!TranslationFlavor.ENABLED) return null
+        val t = raw.trimStart(::skippable)
+        if (t.isEmpty() || t[0] != PREFIX) return null
+        val rest = t.substring(1).trimStart(::skippable)
+        if (rest.length < 2 || !rest.regionMatches(0, "tr", 0, 2, ignoreCase = true) ||
+            (rest.length > 2 && !skippable(rest[2]))) return null
+        return rest.substring(2).trimStart(::skippable)
     }
 
     /** [rest] starts with [word] (any case) followed by nothing or whitespace. */

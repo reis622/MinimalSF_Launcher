@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
  */
 object SearchShortcuts {
 
-    private const val PREFIX = "shortcut:"
+    const val PREFIX = "shortcut:"
 
     /** The key a shortcut result is saved under (keywords): "shortcut:<pkg>|<id>". */
     fun key(pkg: String, id: String) = "$PREFIX$pkg|$id"
@@ -86,7 +86,9 @@ object SearchShortcuts {
         val saved = saved(c)
         val list = if (!withBuiltIn || builtIn.isEmpty()) saved
             else saved + builtIn.filter { b -> saved.none { it.key == b.key } }
-        return if (hidden.isEmpty()) list else list.filter { it.packageName !in hidden && it.key !in hidden }
+        val hiddenShortcuts = Prefs.hiddenShortcutKeys(c)
+        val shown = if (hiddenShortcuts.isEmpty()) list else list.filter { it.key !in hiddenShortcuts }
+        return if (hidden.isEmpty()) shown else shown.filter { it.packageName !in hidden && it.key !in hidden }
     }
 
     private fun result(c: Context, pkg: String, id: String, label: String): AppInfo {

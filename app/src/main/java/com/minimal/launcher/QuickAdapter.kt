@@ -14,7 +14,11 @@ import androidx.recyclerview.widget.RecyclerView
 /** One row of a "?map" / "?tr" result list. */
 sealed class QuickRow {
     /** A result line, optionally with a small dim [hint] under it. Tap runs [onClick]. */
-    class Line(val text: String, val hint: String? = null, val onClick: (() -> Unit)? = null) : QuickRow()
+    class Line(val text: String, val hint: String? = null, val onClick: (() -> Unit)? = null,
+               /** The headline of a list ("?sys": the phone): bigger and in the main text color. */
+               val primary: Boolean = false,
+               /** "?sys" rows: same look as a normal "?tr" result line, with slightly tighter rows (~46dp). */
+               val compact: Boolean = false) : QuickRow()
 
     /** A bordered inline panel: a [title], then [options] listed under it, then [buttons] side by side. */
     class Panel(
@@ -85,12 +89,21 @@ class QuickAdapter : RecyclerView.Adapter<QuickAdapter.VH>() {
     }
 
     private fun bindLine(box: LinearLayout, row: QuickRow.Line) {
-        box.minimumHeight = dp(box, 52)
-        box.gravity = Gravity.CENTER_VERTICAL
-        box.setPadding(dp(box, 4), dp(box, 10), dp(box, 4), dp(box, 10))
-        box.addView(text(box, row.text, 14f, box.context.getColor(R.color.grey_text)))
+        if (row.compact) {
+            // ~46dp pitch: same top padding as other rows (first line stays put), 6dp less at the bottom
+            box.minimumHeight = dp(box, 46)
+            box.gravity = Gravity.CENTER_VERTICAL
+            box.setPadding(dp(box, 4), dp(box, 10), dp(box, 4), dp(box, 4))
+        } else {
+            box.minimumHeight = dp(box, 52)
+            box.gravity = Gravity.CENTER_VERTICAL
+            box.setPadding(dp(box, 4), dp(box, 10), dp(box, 4), dp(box, 10))
+        }
+        val big = row.primary && !row.compact
+        box.addView(if (big) text(box, row.text, 22f, box.context.getColor(R.color.fg)).apply { setTypeface(typeface, Typeface.BOLD) }
+                    else text(box, row.text, 14f, box.context.getColor(R.color.grey_text)))
         if (row.hint != null) {
-            box.addView(text(box, row.hint, 11f, box.context.getColor(R.color.grey_dim)).apply {
+            box.addView(text(box, row.hint, if (big) 13f else 11f, box.context.getColor(if (big) R.color.grey_text else R.color.grey_dim)).apply {
                 setPadding(0, dp(box, 2), 0, 0)
             })
         }

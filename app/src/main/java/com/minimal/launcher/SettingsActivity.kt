@@ -75,7 +75,7 @@ class SettingsActivity : AppCompatActivity() {
         refresh()
     }
 
-    private fun refresh() {
+    internal fun refresh() {
         updaters.forEach { it() }
         // Preview the chosen font right here
         FontManager.applyTo(settingsRoot, FontManager.getTypeface(this), FontManager.sizeMultiplier(this))
@@ -83,7 +83,7 @@ class SettingsActivity : AppCompatActivity() {
 
     // --- Rows ---
 
-    private fun row(label: String, state: () -> String, onClick: () -> Unit): View {
+    internal fun row(label: String, state: () -> String, onClick: () -> Unit): View {
         val v = LayoutInflater.from(this).inflate(R.layout.item_setting_row, rows, false)
         val stateView = v.findViewById<TextView>(R.id.rowState)
         v.findViewById<TextView>(R.id.rowLabel).text = label
@@ -196,6 +196,7 @@ class SettingsActivity : AppCompatActivity() {
         toggle(str(R.string.keyword_replaces_app_name), { Prefs.keywordReplacesName(this) }) { Prefs.setKeywordReplacesName(this, it) }
         // Shortcuts in search: saved ones always, apps' built-in ones with MinimalSF Extended
         row(str(R.string.saved_shortcuts_2), { Prefs.pinnedShortcuts(this).size.let { if (it == 0) str(R.string.none_2) else "[$it]" } }) { showSavedShortcuts() }
+        row(str(R.string.hidden_shortcuts), { Prefs.hiddenShortcuts(this).size.let { if (it == 0) str(R.string.none_2) else "[$it]" } }) { showHiddenShortcuts() }
         val modes = arrayOf("same", "app", "shortcut", "never")
         val modeNames = arrayOf(str(R.string.same_as_any_match), str(R.string.prefer_the_app), str(R.string.prefer_the_shortcut), str(R.string.never_open_a_shortcut))
         row(str(R.string.app_and_shortcut_both_match), { "[${modeNames[modes.indexOf(Prefs.shortcutAutoLaunch(this)).coerceAtLeast(0)]}]" }) {
@@ -211,6 +212,7 @@ class SettingsActivity : AppCompatActivity() {
         if (TranslationFlavor.ENABLED) row(str(R.string.translate_languages), {
             QuickTranslate.pair(this)?.let { "[${QuickTranslate.name(it.first)} ↔ ${QuickTranslate.name(it.second)}]" } ?: str(R.string.translate_not_set)
         }) { pickTranslateLanguages() }
+        if (TranslationFlavor.ENABLED) TranslationFlavor.addSettingsRows(this)
     }
 
     /** "?tr" languages: pick the first, then the second (never the same one). Both are saved together. */
@@ -385,6 +387,26 @@ class SettingsActivity : AppCompatActivity() {
                     positiveText = str(R.string.remove), negativeText = str(R.string.cancel),
                     onPositive = { Prefs.removePinnedShortcut(this, entry); refresh() })
             }
+        }
+    }
+
+    /** Shortcuts removed from search ("aramadan kaldır" in a shortcut's long press menu): tap one to bring it back. */
+    private fun showHiddenShortcuts() {
+        val hidden = Prefs.hiddenShortcuts(this)
+        if (hidden.isEmpty()) {
+            MinimalDialog.confirm(this, title = str(R.string.hidden_shortcuts),
+                message = str(R.string.hidden_shortcuts_none),
+                positiveText = str(R.string.ok), onPositive = {})
+            return
+        }
+        MinimalDialog.options(this, title = str(R.string.hidden_shortcuts), subtitle = str(R.string.hidden_shortcuts_hint),
+            items = hidden.map { it.substringAfterLast('|') }.toTypedArray(),
+            icons = IntArray(hidden.size) { R.drawable.ic_eye },
+            trailing = hidden.map { AppRepository.labelFor(this, it.substringBefore('|')).lowercase() }.toTypedArray()
+        ) { i ->
+            Prefs.unhideShortcut(this, hidden[i])
+            refresh()
+            showHiddenShortcuts()
         }
     }
 

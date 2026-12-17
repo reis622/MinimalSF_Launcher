@@ -35,8 +35,11 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <TextView android:id="@+id/dateText" android:layout_width="match_parent" android:layout_height="wrap_content"
+    <!-- Opens the calendar. Only as wide as the text (not the whole row), so its tap area never reaches the clock above or the screen time below. -->
+    <TextView android:id="@+id/dateText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal" android:paddingHorizontal="16dp"
         android:gravity="center" android:paddingTop="2dp" android:paddingBottom="20dp"
+        android:background="@drawable/ripple_borderless" android:clickable="true" android:focusable="true"
         android:textColor="@color/grey_dim" android:textSize="12sp" android:fontFamily="monospace"
         android:letterSpacing="0.08" android:textAllCaps="true" android:text="monday, jan 1" />
 
@@ -59,7 +62,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingHorizontal="20dp"
         android:clipChildren="false" android:clipToPadding="false">
-        <EditText android:id="@+id/searchInput" android:layout_width="match_parent" android:layout_height="46dp"
+        <com.minimal.launcher.SearchEditText android:id="@+id/searchInput" android:layout_width="match_parent" android:layout_height="46dp"
             android:layout_gravity="center_vertical"
             android:background="@android:color/transparent" android:hint="" android:textColorHint="@color/grey_mid"
             android:textColor="@color/fg" android:textSize="16sp" android:fontFamily="monospace"

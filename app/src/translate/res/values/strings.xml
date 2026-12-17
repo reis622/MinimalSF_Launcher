@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deepl_key" translatable="false">DeepL API key</string>
+    <string name="deepl_off" translatable="false">Off</string>
+    <string name="deepl_key_hint" translatable="false">DeepL API key</string>
+    <string name="deepl_bad_key" translatable="false">DeepL anahtarı geçersiz</string>
+    <string name="deepl_quota" translatable="false">DeepL kotası doldu</string>
+    <string name="deepl_key_dialog" translatable="false">DeepL API key (empty = off)</string>
+    <string name="deepl_no_key" translatable="false">Çeviri için ayarlardan DeepL API anahtarı gir</string>
+    <string name="deepl_offline" translatable="false">İnternet yok, çeviri yapılamadı</string>
+</resources>

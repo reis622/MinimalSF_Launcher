@@ -12,7 +12,7 @@ object QuickTranslate {
         object NeedPick : State()
         class NeedPack(val langs: List<String>) : State()
         object Downloading : State()
-        class Done(val text: String, val from: String, val to: String) : State()
+        class Done(val text: String, val from: String, val to: String, val source: String = "ml kit", val note: String? = null) : State()
         class Failed(val message: String) : State()
     }
 

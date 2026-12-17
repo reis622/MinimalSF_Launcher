@@ -248,6 +248,35 @@ object Prefs {
         p(c).edit().putStringSet(HIDDEN_KEY, set).apply()
     }
 
+    // --- Shortcuts hidden from search: "pkg|id|label" lines (the label is for the settings list) ---
+    private const val HIDDEN_SHORTCUTS_KEY = "hidden_shortcuts"
+    private var hiddenShortcutsRaw: String? = null
+    private var hiddenShortcutsKeys: Set<String> = emptySet()
+
+    fun hiddenShortcuts(c: Context): List<String> =
+        (p(c).getString(HIDDEN_SHORTCUTS_KEY, "") ?: "").split('\n').filter { it.isNotBlank() }
+
+    /** Search result keys ("shortcut:<pkg>|<id>") of the hidden shortcuts. */
+    fun hiddenShortcutKeys(c: Context): Set<String> {
+        val raw = p(c).getString(HIDDEN_SHORTCUTS_KEY, "") ?: ""
+        if (raw != hiddenShortcutsRaw) {
+            hiddenShortcutsRaw = raw
+            hiddenShortcutsKeys = raw.split('\n').filter { it.isNotBlank() }
+                .map { SearchShortcuts.PREFIX + it.substringBeforeLast('|') }.toHashSet()
+        }
+        return hiddenShortcutsKeys
+    }
+
+    fun hideShortcut(c: Context, pkg: String, id: String, label: String) {
+        val entry = "$pkg|$id|$label"
+        val list = hiddenShortcuts(c).filterNot { it.substringBeforeLast('|') == "$pkg|$id" } + entry
+        p(c).edit().putString(HIDDEN_SHORTCUTS_KEY, list.joinToString("\n")).apply()
+    }
+
+    fun unhideShortcut(c: Context, entry: String) {
+        p(c).edit().putString(HIDDEN_SHORTCUTS_KEY, hiddenShortcuts(c).filterNot { it == entry }.joinToString("\n")).apply()
+    }
+
     // --- Font ---
     // "mono" (default), "clean", "system" (phone's font), "custom"
     fun fontStyle(c: Context): String = p(c).getString("font_style", "mono") ?: "mono"

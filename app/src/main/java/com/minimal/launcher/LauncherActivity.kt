@@ -29,10 +29,12 @@ import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.text.Editable
+import android.text.InputType
 import android.text.TextPaint
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -79,6 +81,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var searchModeBtn: ImageView
     private lateinit var searchCursorHint: View
     private var searchMode = SearchMode.APPS
+    /** The search field's own input type, restored whenever it leaves web mode. */
+    private var normalInputType: Int? = null
     private var wasKeyguardLocked = false
     /** True while a WEB/GEMINI launch is in flight; suppresses APPS reset + auto-launch. */
     private var externalHandoff = false
@@ -147,9 +151,14 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private var quickDebounce: Runnable? = null
     /** The "?tr" text whose language pack prompt was cancelled; not asked again until the text changes. */
     private var quickDismissed: String? = null
+    /** Sticky "?tr" translate mode (translate flavor only): the field holds just the text to translate. */
+    private var trMode = false
     private var noMatchIsHint = false
     /** True while the lone-"." recent-call list is the one on screen. */
     private var showingRecentCalls = false
+    /** This screen's own listeners, so onDestroy only clears them if a newer screen hasn't replaced them. */
+    private var contactsChangedListener: (() -> Unit)? = null
+    private var recentCallsChangedListener: (() -> Unit)? = null
     private val contactsPermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         onContactsPermissionResult()
     }
@@ -241,6 +250,13 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         searchTopSlot = findViewById(R.id.searchTopSlot)
         searchBottomSlot = findViewById(R.id.searchBottomSlot)
         searchInput = findViewById(R.id.searchInput)
+        (searchInput as? SearchEditText)?.let { field ->
+            field.onEmptyBackspace = { if (trMode) { exitTrMode(); true } else false }
+            field.setOnKeyListener { _, code, ev ->
+                code == KeyEvent.KEYCODE_DEL && ev.action == KeyEvent.ACTION_DOWN && trMode &&
+                    field.text.isNullOrEmpty() && run { exitTrMode(); true }
+            }
+        }
         clearBtn = findViewById(R.id.clearBtn)
         searchModeBtn = findViewById(R.id.searchModeBtn)
         searchCursorHint = findViewById(R.id.searchCursorHint)
@@ -288,6 +304,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         findViewById<View>(R.id.musicTipClose).setOnClickListener { dismissMusicTip() }
 
         clockText.setOnClickListener { openClock() }
+        dateText.setOnClickListener { openCalendar() }
         // Re-fit when the clock's space changes (rotation, landscape panes)
         (clockText.parent as View).addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
             if (r - l != or - ol) fitClock()
@@ -327,6 +344,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 // Programmatic updates (mode reset / clear) must not auto-launch or submit.
                 if (ignoreSearchText) return
                 val now = s?.toString().orEmpty()
+                if (TranslationFlavor.ENABLED && !trMode && searchMode == SearchMode.APPS) {
+                    val rest = QuickSearch.trModeText(now)
+                    if (rest != null) { enterTrMode(rest); return }
+                }
                 // A late IME event after a GEMINI/WEB submit must never auto-launch an app.
                 filterApps(now, allowAutoLaunch = shouldAllowAutoLaunch())
             }
@@ -348,10 +369,13 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             enter || hardwareEnter
         }
         clearBtn.setOnClickListener {
+            // Translate mode: clear the text and stay; on an empty field, leave the mode
+            if (trMode && searchInput.text.isEmpty()) { exitTrMode(); return@setOnClickListener }
             clearSearchQuery()
             searchInput.requestFocus()
         }
-        searchModeBtn.setOnClickListener { cycleSearchMode() }
+        // In translate mode the mode button shows the translate icon, and a tap only leaves that mode
+        searchModeBtn.setOnClickListener { if (trMode) exitTrMode() else cycleSearchMode() }
         searchModeBtn.setOnLongClickListener {
             try {
                 startActivity(Intent.createChooser(DebugLog.shareIntent(), "debug log"))
@@ -417,6 +441,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 // Home screen: back only closes things, never leaves. Then restore APPS mode.
                 when {
                     showingAllApps -> closeAllApps()
+                    trMode -> exitTrMode()
                     searchInput.text.isNotEmpty() -> clearSearchQuery()
                 }
                 resetSearchModeToApps()
@@ -424,15 +449,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         })
 
         Prefs.registerListener(this, prefsListener)
-        ContactsSearch.onChanged = {
+        contactsChangedListener = {
             if (!isDestroyed && searchMode == SearchMode.APPS && ContactsSearch.queryOf(searchInput.text.toString()) != null)
                 filterApps(searchInput.text.toString(), allowAutoLaunch = false)
         }
-        RecentCalls.onChanged = {
+        recentCallsChangedListener = {
             val q = if (::searchInput.isInitialized) ContactsSearch.queryOf(searchInput.text.toString()) else null
             if (!isDestroyed && searchMode == SearchMode.APPS && q != null && q.isEmpty())
                 filterApps(searchInput.text.toString(), allowAutoLaunch = false)
         }
+        ContactsSearch.onChanged = contactsChangedListener
+        RecentCalls.onChanged = recentCallsChangedListener
         AppRepository.addListener(appsListener)
         AppRepository.init(this)
 
@@ -450,8 +477,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     override fun onDestroy() {
         Prefs.unregisterListener(this, prefsListener)
-        ContactsSearch.onChanged = null
-        RecentCalls.onChanged = null
+        if (ContactsSearch.onChanged === contactsChangedListener) ContactsSearch.onChanged = null
+        if (RecentCalls.onChanged === recentCallsChangedListener) RecentCalls.onChanged = null
         watchWallpaperColours(false)
         AppRepository.removeListener(appsListener)
         try { unregisterReceiver(unlockReceiver) } catch (_: Exception) {}
@@ -601,6 +628,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             keepAllAppsOpen = false
             if (showingAllApps) return
         }
+        if (trMode) exitTrMode()
         if (showingAllApps) closeAllApps()
         else if (::searchInput.isInitialized && searchInput.text.isNotEmpty()) clearSearchQuery(cancelLaunch = false)
         else showResults(Results.IDLE)
@@ -649,7 +677,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     /** Not on anything you can tap: the clock, search, todo, music bar, buttons or an app row. */
     private fun isEmptySpace(e: MotionEvent): Boolean {
-        if (startsIn(e, clockText, screenTimeText, searchTopSlot, searchBottomSlot, autoLaunchBar,
+        if (startsIn(e, clockText, dateText, screenTimeText, searchTopSlot, searchBottomSlot, autoLaunchBar,
                 musicBar, musicTipView, todoSection, navGroup)) return false
         if (!appList.isShown || !appList.getGlobalVisibleRect(hitRect)) return true
         if (!hitRect.contains(e.rawX.toInt(), e.rawY.toInt())) return true
@@ -735,7 +763,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         // hide-empty still hides the letters while the field is empty and unfocused; the mode icon
         // and the unfocused underline stay visible so the slot can be found.
         searchInput.background = null
-        searchInput.hint = ""
+        searchInput.hint = if (trMode) "Çevrilecek metni yaz" else ""
         searchInput.alpha = if (Prefs.hideEmptySearch(this) &&
             searchInput.text.isNullOrEmpty() && !searchInput.hasFocus()) 0f else 1f
         searchInput.isCursorVisible = searchInput.hasFocus()
@@ -946,7 +974,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         // Move the search views into the right slot (works in both directions)
         if (searchInput.parent !== target) {
             val hadFocus = searchInput.hasFocus()
-            listOf(searchInput, searchCursorHint, clearBtn, searchModeBtn).forEach { v ->
+            listOfNotNull(searchInput, searchCursorHint, clearBtn, searchModeBtn).forEach { v ->
                 (v.parent as? ViewGroup)?.removeView(v)
             }
             target.addView(searchInput)
@@ -998,6 +1026,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     override fun onResume() {
         super.onResume()
+        // "?sys" still showing: pick the speed counter up again
+        sysMeter?.let { if (sysSeq == quickSeq) { it.reset(); handler.removeCallbacks(sysTick); handler.postDelayed(sysTick, 1000) } }
         // Light / dark is per screen (the home screen can stay dark over a dark wallpaper while settings
         // are light): take this screen's back, and redraw the parts drawn in code if it differs
         val wasLight = Theme.light
@@ -1033,12 +1063,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             searchInput.text.toString().isNotBlank() && !launchCooldown && autoLaunchRunnable == null) {
             scheduleAutoLaunch(bestMatch!!)
         }
+        // Keep the recent-calls list warm, so a lone "." shows the latest calls straight away
+        if (RecentCalls.hasPermission(this)) RecentCalls.refresh(this)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockRunnable)
         handler.removeCallbacks(ramRunnable)
+        handler.removeCallbacks(sysTick)
         // Don't launch an app after the user has left this screen; the AUTO UI is kept so
         // onResume can reschedule, and the watchdog still clears a stuck state.
         cancelAutoLaunch()
@@ -1513,6 +1546,12 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             AppRepository.apps.firstOrNull { it.key == sc.packageName }?.let { app ->
                 Entry(str(R.string.app_info), R.drawable.ic_info) { try { getSystemService(LauncherApps::class.java)?.startAppDetailsActivity(app.component, app.user, null, null) } catch (_: Exception) {} }
             },
+            sc.shortcutId?.let { id ->
+                Entry(str(R.string.remove_from_search), R.drawable.ic_eye_off) {
+                    Prefs.hideShortcut(this, sc.packageName, id, sc.matchLabel)
+                    refilter()
+                }
+            },
             if (saved == null) null else Entry(str(R.string.remove_saved_shortcut), R.drawable.ic_close) {
                 MinimalDialog.confirm(this, title = str(R.string.remove_shortcut), message = str(R.string.remove_from_saved_shortcuts, sc.matchLabel),
                     positiveText = str(R.string.remove), negativeText = str(R.string.cancel),
@@ -1571,6 +1610,20 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             ?: AppRepository.apps.firstOrNull { it.labelLower == "clock" }?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
         if (intent == null) { Toast.makeText(this, str(R.string.no_clock_app_found), Toast.LENGTH_SHORT).show(); return }
         try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+    }
+
+    /** The default calendar app; falls back to Samsung Calendar, then to the calendar's "now" view. */
+    private fun openCalendar() {
+        val tries = listOf(
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR),
+            packageManager.getLaunchIntentForPackage("com.samsung.android.calendar"),
+            Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/${System.currentTimeMillis()}"))
+        )
+        for (i in tries) {
+            if (i == null) continue
+            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+        }
+        Toast.makeText(this, str(R.string.can_t_open, "takvim"), Toast.LENGTH_SHORT).show()
     }
 
     // --- Screen time ---
@@ -1776,6 +1829,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         if (q.isNotEmpty() && showingAllApps) setAllAppsMode(false)
         updateWallpaperDim()
         // "." prefix (apps mode only): contacts instead of apps. Never auto-launches.
+        if (trMode) { showTrMode(raw); return }
         val contactQuery = if (searchMode == SearchMode.APPS) ContactsSearch.queryOf(raw) else null
         if (contactQuery != null) {
             leaveQuickMode()
@@ -1811,7 +1865,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
         // Exact keyword wins outright (an app's, or a saved shortcut's)
         val keywordMatch = apps.firstOrNull { it.key !in hidden && keywords[it.key] == q }
-            ?: SearchShortcuts.saved(this).firstOrNull { it.key !in hidden && it.packageName !in hidden && keywords[it.key] == q }
+            ?: SearchShortcuts.saved(this).firstOrNull { it.key !in hidden && it.key !in Prefs.hiddenShortcutKeys(this) && it.packageName !in hidden && keywords[it.key] == q }
         if (keywordMatch != null) { showSingleOrAuto(keywordMatch, canAuto, q, hidden); return }
 
         val (appMatches, shortcutMatches) = searchSplit(q, hidden, keywords)
@@ -2047,7 +2101,12 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             return
         }
         restoreNoMatch()
-        if (entering) RecentCalls.refresh(this)
+        if (entering) RecentCalls.refresh(this) { calls ->
+            // Show the loaded calls directly, if this screen is still on the lone "."
+            val q = if (::searchInput.isInitialized) ContactsSearch.queryOf(searchInput.text.toString()) else null
+            if (!isDestroyed && showingRecentCalls && searchMode == SearchMode.APPS && q != null && q.isEmpty())
+                showRecentCalls()
+        }
         val calls = RecentCalls.cached()
         if (calls == null) {
             contactAdapter.update(emptyList(), "")
@@ -2203,6 +2262,48 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     // --- Quick search ("?map" / "?tr") ---
 
+    /** Enters sticky translate mode with [rest] (what was typed after "?tr ") in the field. */
+    private fun enterTrMode(rest: String) {
+        trMode = true
+        ignoreSearchText = true
+        try {
+            searchInput.setText(rest)
+            searchInput.setSelection(rest.length)
+        } finally {
+            ignoreSearchText = false
+        }
+        showTrChip(true)
+        filterApps(rest, allowAutoLaunch = false)
+    }
+
+    /** Leaves translate mode: normal app search, normal hint, empty field. */
+    private fun exitTrMode() {
+        if (!trMode) return
+        trMode = false
+        showTrChip(false)
+        clearSearchQuery()
+        searchInput.requestFocus()
+    }
+
+    /** In translate mode everything typed is the text to translate, even if it starts with "." or "?". */
+    private fun showTrMode(raw: String) {
+        bestMatch = null
+        showingRecentCalls = false
+        restoreNoMatch()
+        if (appList.adapter !== quickAdapter) appList.adapter = quickAdapter
+        quickSeq++
+        stopSys()
+        quickDebounce?.let { handler.removeCallbacks(it) }
+        quickDebounce = null
+        leaveContactsMode()
+        showTranslate(raw.trim())
+    }
+
+    /** Translate mode shows the translate icon on the mode button; otherwise its normal mode icon. */
+    private fun showTrChip(show: Boolean) {
+        applySearchModeIcon()
+    }
+
     private fun setQuickRows(rows: List<QuickRow>) {
         quickAdapter.update(rows)
         showResults(Results.LIST)
@@ -2211,6 +2312,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     /** Back to the app list when the query isn't a "?" one. */
     private fun leaveQuickMode() {
         quickSeq++
+        stopSys()
         quickDebounce?.let { handler.removeCallbacks(it) }
         quickDebounce = null
         if (appList.adapter === quickAdapter) appList.adapter = adapter
@@ -2222,6 +2324,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         restoreNoMatch()
         if (appList.adapter !== quickAdapter) appList.adapter = quickAdapter
         quickSeq++
+        stopSys()
         quickDebounce?.let { handler.removeCallbacks(it) }
         quickDebounce = null
         when (q.kind) {
@@ -2230,7 +2333,33 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 else listOf(QuickRow.Line(str(R.string.quick_map_row, q.text), onClick = { openMap(q.text) }))
             )
             QuickSearch.Kind.TR -> showTranslate(q.text)
+            QuickSearch.Kind.SYS -> startSys()
         }
+    }
+
+    // "?sys": the list refreshes once a second, only while it is showing and the screen is in front
+    private var sysMeter: SysInfo.Meter? = null
+    private var sysSeq = 0
+    private val sysTick = object : Runnable {
+        override fun run() {
+            val meter = sysMeter
+            if (meter == null || isDestroyed || sysSeq != quickSeq) { stopSys(); return }
+            quickAdapter.update(SysInfo.rows(this@LauncherActivity, meter.read()))
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun startSys() {
+        val meter = SysInfo.Meter()
+        sysMeter = meter
+        sysSeq = quickSeq
+        setQuickRows(SysInfo.rows(this, meter.read()))
+        handler.postDelayed(sysTick, 1000)
+    }
+
+    private fun stopSys() {
+        handler.removeCallbacks(sysTick)
+        sysMeter = null
     }
 
     private fun openMap(text: String) {
@@ -2265,7 +2394,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 is QuickTranslate.State.Downloading -> listOf(downloadingPanel())
                 is QuickTranslate.State.Done -> listOf(QuickRow.Line(
                     text = state.text,
-                    hint = "${state.from} → ${state.to}",
+                    hint = listOfNotNull("${state.from} → ${state.to}", state.source, state.note).joinToString(" · "),
                     onClick = { copyToClipboard(state.text) }
                 ))
                 is QuickTranslate.State.Failed -> listOf(QuickRow.Line(state.message))
@@ -2304,6 +2433,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     // --- Search mode (apps / web / gemini) ---
 
     private fun setSearchMode(mode: SearchMode) {
+        if (trMode) exitTrMode()
         searchMode = mode
         applySearchModeIcon()
         filterApps(searchInput.text.toString(), allowAutoLaunch = false)
@@ -2403,7 +2533,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     private fun applySearchModeIcon() {
         if (!::searchModeBtn.isInitialized) return
-        val (icon, desc) = when (searchMode) {
+        val (icon, desc) = if (trMode) R.drawable.ic_mode_translate to R.string.search_mode_apps else when (searchMode) {
             SearchMode.APPS -> R.drawable.ic_grid to R.string.search_mode_apps
             SearchMode.WEB -> R.drawable.ic_mode_web to R.string.search_mode_web
             SearchMode.GEMINI -> R.drawable.ic_mode_gemini to R.string.search_mode_gemini
@@ -2416,6 +2546,27 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         searchModeBtn.alpha = 1f
         searchModeBtn.visibility = View.VISIBLE
         expandModeButtonHitArea()
+        applySearchInputType()
+    }
+
+    /**
+     * Web mode: a URL keyboard, so the keyboard doesn't auto-insert a space after "." or capitalise.
+     * Any other mode: exactly the input type the field had before. Text and cursor are kept.
+     */
+    private fun applySearchInputType() {
+        if (!::searchInput.isInitialized) return
+        val normal = normalInputType ?: searchInput.inputType.also { normalInputType = it }
+        val want = if (searchMode == SearchMode.WEB)
+            (normal and InputType.TYPE_MASK_VARIATION.inv() and InputType.TYPE_MASK_CLASS.inv()) or
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        else normal
+        if (searchInput.inputType == want) return
+        val start = searchInput.selectionStart
+        val end = searchInput.selectionEnd
+        searchInput.setRawInputType(want)
+        val len = searchInput.text?.length ?: 0
+        if (start >= 0 && end >= 0) searchInput.setSelection(start.coerceIn(0, len), end.coerceIn(0, len))
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.restartInput(searchInput)
     }
 
     /**
@@ -2447,7 +2598,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun updateClearButton() {
         if (!::clearBtn.isInitialized) return
         val hasText = ::searchInput.isInitialized && searchInput.text.isNotEmpty()
-        clearBtn.visibility = if (hasText) View.VISIBLE else View.GONE
+        clearBtn.visibility = if (hasText || trMode) View.VISIBLE else View.GONE
         expandModeButtonHitArea()
     }
 
@@ -2458,7 +2609,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun submitSearch(query: String = searchInput.text.toString()) {
         val q = query.trim()
         val mode = searchMode
-        if (q.isEmpty() && mode != SearchMode.GEMINI) return
+        if (q.isEmpty() && mode == SearchMode.APPS) return
         submittingSearch = true
         try {
             when (mode) {
@@ -2475,7 +2626,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                     cancelAutoLaunch()
                     cancelLaunchWatchdog()
                     clearSearchQuery()
-                    val opened = if (mode == SearchMode.WEB) SearchActions.openWeb(this, q)
+                    val opened = if (mode == SearchMode.WEB) (if (q.isEmpty()) SearchActions.openBrowserApp(this) else SearchActions.openWeb(this, q))
                     else SearchActions.openGemini(this, q)
                     if (opened) beginExternalHandoff()
                     else {
