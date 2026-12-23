@@ -1,17 +1,18 @@
-# Publishes a GitHub release when a commit on main starts with a version, e.g. "v1.3: Title".
+# Publishes a GitHub release (lite and translate APKs) when a commit on contacts-recent-calls starts with a
+# fork version, e.g. "v1.3.4-fork.4: Title". main only mirrors upstream, so it never releases.
 # Every other commit only runs the first two steps and stops. See .github/RELEASING.md.
 name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [contacts-recent-calls]
 
 permissions:
   contents: write
 
 env:
-  # The certificate F-Droid accepts for this app (AllowedAPKSigningKeys in its recipe)
-  EXPECTED_CERT_SHA256: 7a0811bbdde638db9419629c1310966781ad509b7c5dac79c9f517ab04d36a90
+  # The certificate of every earlier fork release. Android refuses an update signed with another key.
+  EXPECTED_CERT_SHA256: b5ef0ae50e02836c9ec47c5919b2c74d51b88411fe218c73c4433ecdd6163716
 
 jobs:
   release:
@@ -64,17 +65,13 @@ jobs:
             fi
           fi
 
-          if [ ! -f "fastlane/metadata/android/en-US/changelogs/$code.txt" ]; then
-            echo "::warning::No fastlane/metadata/android/en-US/changelogs/$code.txt, so F-Droid won't show a changelog for this version."
-          fi
-
       - uses: actions/setup-java@v4
         if: steps.find.outputs.tag != '' && steps.check.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Build the signed APK
+      - name: Build the signed APKs
         if: steps.find.outputs.tag != '' && steps.check.outputs.skip != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -91,25 +88,25 @@ jobs:
           export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           trap 'rm -f "$KEYSTORE_FILE"' EXIT
-          # bash: gradlew isn't marked executable in the repository
-          bash ./gradlew assembleRelease --no-daemon --console=plain -I "$RUNNER_TEMP/signing.init.gradle"
+          bash ./gradlew assembleLiteRelease assembleTranslateRelease --no-daemon --console=plain -I "$RUNNER_TEMP/signing.init.gradle"
 
-      - name: Check the signature
+      - name: Check the signatures
         if: steps.find.outputs.tag != '' && steps.check.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.find.outputs.version }}
         run: |
-          apk="$RUNNER_TEMP/MinimalSF_v$VERSION.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$apk"
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
-          cert=$("$apksigner" verify --print-certs "$apk" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+).*/\1/p')
-          if [ "$cert" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::The APK is signed with $cert, but F-Droid expects $EXPECTED_CERT_SHA256."
-            exit 1
-          fi
+          for edition in lite translate; do
+            apk="$RUNNER_TEMP/MinimalSF-v$VERSION-$edition.apk"
+            cp "app/build/outputs/apk/$edition/release/app-$edition-release.apk" "$apk"
+            cert=$("$apksigner" verify --print-certs "$apk" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+).*/\1/p')
+            if [ "$cert" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::The $edition APK is signed with '$cert', but earlier releases use $EXPECTED_CERT_SHA256."
+              exit 1
+            fi
+          done
 
-      # Last on purpose: F-Droid looks for new tags and then downloads this APK, so the tag
-      # must only appear once the APK is built and checked, and both must appear together.
+      # Last on purpose: the tag must only appear once both APKs are built and checked.
       - name: Publish the release
         if: steps.find.outputs.tag != '' && steps.check.outputs.skip != 'true'
         env:
@@ -119,5 +116,6 @@ jobs:
           TITLE: ${{ steps.find.outputs.title }}
           SHA: ${{ steps.find.outputs.sha }}
         run: |
-          gh release create "$TAG" "$RUNNER_TEMP/MinimalSF_v$VERSION.apk" \
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/MinimalSF-v$VERSION-lite.apk" "$RUNNER_TEMP/MinimalSF-v$VERSION-translate.apk" \
             --target "$SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"

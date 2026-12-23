@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Finds the release commit in a push, if there is one, and writes its details for the workflow.
-# A release commit's first line is "v1.3" or "v1.3: Title"; everything else is an ordinary commit.
+# A release commit's first line is "v1.3.4-fork.4" or "v1.3.4-fork.4: Title"; everything else is an
+# ordinary commit. "-fork.N" is required, so upstream's own "v1.4: Title" commits don't release when merged.
 #
 # Usage: find-release.sh <before-sha> <after-sha> <notes-file>
 # Prints version=, tag=, title= and sha= lines (nothing when the push has no release commit).
@@ -17,7 +18,7 @@ else
     commits=$after
 fi
 
-subject_regex='^v([0-9]+(\.[0-9]+){1,2})([[:space:]]*(:|[[:space:]]-)[[:space:]]*(.*))?$'
+subject_regex='^v([0-9]+(\.[0-9]+){1,2}-fork\.[0-9]+)([[:space:]]*(:|[[:space:]]-)[[:space:]]*(.*))?$'
 
 # rev-list is newest first, so the newest release commit wins
 for sha in $commits; do
@@ -30,7 +31,7 @@ for sha in $commits; do
 
     # The notes are the commit body, without trailers like Co-Authored-By
     git log -1 --format=%b "$sha" \
-        | grep -viE '^(co-authored-by|signed-off-by):' \
+        | grep -viE '^(co-authored-by|signed-off-by|claude-session):' \
         | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}' \
         | sed -e '/./,$!d' > "$notes_file" || true
     [[ -s $notes_file ]] || echo "Release v$version" > "$notes_file"

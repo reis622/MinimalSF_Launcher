@@ -1,5 +1,5 @@
 // Signs the release build in CI, with the key kept in GitHub secrets. It lives outside app/build.gradle
-// so F-Droid, which builds from the same source, still produces an unsigned APK to compare with ours.
+// so a local release build needs no key.
 allprojects {
     afterEvaluate { project ->
         if (project.plugins.hasPlugin('com.android.application')) {
