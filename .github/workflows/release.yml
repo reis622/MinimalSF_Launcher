@@ -11,8 +11,8 @@ permissions:
   contents: write
 
 env:
-  # The certificate of every earlier fork release. Android refuses an update signed with another key.
-  EXPECTED_CERT_SHA256: b5ef0ae50e02836c9ec47c5919b2c74d51b88411fe218c73c4433ecdd6163716
+  # The fork's release certificate. Android refuses an update signed with another key.
+  EXPECTED_CERT_SHA256: 8487173ee4e17b453dc3bab68e7d2543c30ff1cf6345db008e4db592cdf5293e
 
 jobs:
   release:
@@ -101,7 +101,7 @@ jobs:
             cp "app/build/outputs/apk/$edition/release/app-$edition-release.apk" "$apk"
             cert=$("$apksigner" verify --print-certs "$apk" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+).*/\1/p')
             if [ "$cert" != "$EXPECTED_CERT_SHA256" ]; then
-              echo "::error::The $edition APK is signed with '$cert', but earlier releases use $EXPECTED_CERT_SHA256."
+              echo "::error::The $edition APK is signed with '$cert', but releases must use $EXPECTED_CERT_SHA256."
               exit 1
             fi
           done

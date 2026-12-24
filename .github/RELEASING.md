@@ -46,7 +46,7 @@ The run fails, and no tag or release is created, if:
 - the version in the commit doesn't match `versionName`
 - `versionCode` isn't higher than the previous release's
 - a signing secret is missing
-- an APK isn't signed with the same certificate as earlier fork releases
+- an APK isn't signed with the fork's release certificate
 
 Fix the cause and push a new release commit. If the version already has a tag, the run does nothing, so a version can't be published twice.
 
@@ -61,6 +61,8 @@ Set under Settings → Secrets and variables → Actions:
 | `KEY_ALIAS` | Key alias |
 | `KEY_PASSWORD` | Key password |
 
-Fork releases so far are signed with the Android debug key of the computer that built them: `~/.android/debug.keystore` (Windows: `%USERPROFILE%\.android\debug.keystore`). Its passwords are `android` and its alias is `androiddebugkey`, unless changed. That exact file is needed: every computer generates its own debug key, and Android refuses an update signed with a different one. Keep a backup, and never commit it.
+The release key's alias is `minimalsf`. Keep a backup of the keystore and its password outside GitHub: secrets can't be read back, and without the key no update can be installed over an existing install. Never commit it.
 
-To use another key, change `EXPECTED_CERT_SHA256` in `.github/workflows/release.yml` too. Everyone then has to uninstall the app before installing the new version.
+Releases up to `v1.3.4-fork.3` were signed with a debug key that is no longer used. Anyone on one of them has to uninstall the app once before installing a newer release.
+
+To use another key, change `EXPECTED_CERT_SHA256` in `.github/workflows/release.yml` too. Everyone then has to uninstall the app again.
