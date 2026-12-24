@@ -56,6 +56,19 @@ jobs:
             fi
           done
 
+      # An older checkout still builds and signs fine, so look for the change being tried in the APK itself.
+      - name: Check the calculator is in the APKs
+        run: |
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2
+          for apk in "$RUNNER_TEMP"/apks/*.apk; do
+            "$aapt2" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
+            if ! grep "string/calc_example" "$RUNNER_TEMP/resources.txt"; then
+              echo "::error::$(basename "$apk") doesn't contain the calculator."
+              exit 1
+            fi
+            echo "$(basename "$apk"): calculator found"
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: trial-apks
