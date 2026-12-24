@@ -2260,7 +2260,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         }
     }
 
-    // --- Quick search ("?map" / "?tr") ---
+    // --- Quick search ("?map" / "?tr" / "?sys" / "=") ---
 
     /** Enters sticky translate mode with [rest] (what was typed after "?tr ") in the field. */
     private fun enterTrMode(rest: String) {
@@ -2334,7 +2334,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             )
             QuickSearch.Kind.TR -> showTranslate(q.text)
             QuickSearch.Kind.SYS -> startSys()
+            QuickSearch.Kind.CALC -> setQuickRows(listOf(calcRow(q.text)))
         }
+    }
+
+    /** "=25*8": the result, copied on tap (Enter does the same), or a short hint when there is none yet. */
+    private fun calcRow(text: String): QuickRow = when (val r = Calculator.run(text)) {
+        is Calculator.Result.Value -> QuickRow.Line("= ${r.shown}", str(R.string.calc_copy_hint), primary = true,
+            onClick = { copyToClipboard(r.plain) })
+        Calculator.Result.Empty -> QuickRow.Line(str(R.string.calc_example))
+        Calculator.Result.DivideByZero -> QuickRow.Line(str(R.string.calc_divide_by_zero))
+        Calculator.Result.Invalid -> QuickRow.Line(str(R.string.calc_invalid))
     }
 
     // "?sys": the list refreshes once a second, only while it is showing and the screen is in front
@@ -2426,7 +2436,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("translation", text))
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("result", text))
         if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this, str(R.string.quick_copied), Toast.LENGTH_SHORT).show()
     }
 
@@ -2616,6 +2626,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 SearchMode.APPS -> {
                     val quick = QuickSearch.parse(q)
                     if (quick?.kind == QuickSearch.Kind.MAP) openMap(quick.text)
+                    else if (quick?.kind == QuickSearch.Kind.CALC) (Calculator.run(quick.text) as? Calculator.Result.Value)?.let { copyToClipboard(it.plain) }
                     else bestMatch?.let { launchApp(it, if (results == Results.AUTO) autoLaunchIcon else null) }
                 }
                 SearchMode.WEB, SearchMode.GEMINI -> {
