@@ -229,6 +229,10 @@
     <string name="contacts_permission_hint">allow contacts access to search contacts</string>
     <string name="call_log_permission_hint" translatable="false">Son aramalar için arama kaydı iznine izin ver</string>
     <string name="quick_map_row" translatable="false">Haritada ara: %1$s</string>
+    <string name="calc_example" translatable="false">örn. =25*8 · =200+%%10 · =(4+6)/2</string>
+    <string name="calc_copy_hint" translatable="false">kopyalamak için dokun</string>
+    <string name="calc_divide_by_zero" translatable="false">Sıfıra bölünemez</string>
+    <string name="calc_invalid" translatable="false">İşlem anlaşılamadı</string>
     <string name="quick_pack_title" translatable="false">Dil paketi indirilsin mi? (~%1$d MB)</string>
     <string name="quick_download" translatable="false">İndir</string>
     <string name="quick_cancel" translatable="false">İptal</string>

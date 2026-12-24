@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### New
+- **Calculator** - type `=` and a calculation (`=25*8`) in app search to see the result right there; tap it or press Enter to copy it.
 - **Plugin update notice** - settings shows "[plugin update available]" next to the extended menu when the installed MinimalSF Extended is older than the newest one MinimalSF knows of, and the extended menu gets an "update now" button that opens the releases page. MinimalSF still has no internet: each release carries the plugin version that was current when it came out.
 - With a plugin too old for the extended menu (1.0), opening it explains that and offers the update, instead of jumping straight into the plugin.
 - **Actions in the main long press menu** (MinimalSF Extended 1.2+) - settings > extended menu > long press menu > "actions in the main menu": pick which plugin actions (force stop, freeform…) sit next to app info, one tap away. The rest stay under "extended…", which disappears when none are left (#3).
