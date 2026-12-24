@@ -7,20 +7,24 @@ import android.net.Uri
 /**
  * "?" prefix in apps mode: "?map <text>" (Google Maps search), "?tr <text>" (translation, see
  * [QuickTranslate]) and "?sys" (phone info, see [SysInfo]). The keyboard's auto-space after "?" is ignored and the keywords are case-insensitive.
+ * "=" prefix: "=25*8" (calculator, see [Calculator]).
  */
 object QuickSearch {
-    enum class Kind { MAP, TR, SYS }
+    enum class Kind { MAP, TR, SYS, CALC }
     class Query(val kind: Kind, val text: String)
 
     private const val PREFIX = '?'
+    private const val CALC_PREFIX = '='
     private const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
     private fun skippable(c: Char) = c.isWhitespace() || c == '\u200B'
 
-    /** Null when [raw] is not a "?map" / "?tr" / "?sys" query. */
+    /** Null when [raw] is not a "?map" / "?tr" / "?sys" / "=" query. */
     fun parse(raw: String): Query? {
         val t = raw.trimStart(::skippable)
-        if (t.isEmpty() || t[0] != PREFIX) return null
+        if (t.isEmpty()) return null
+        if (t[0] == CALC_PREFIX) return Query(Kind.CALC, t.substring(1).trim { skippable(it) })
+        if (t[0] != PREFIX) return null
         val rest = t.substring(1).trimStart(::skippable)
         val kind = when {
             keyword(rest, "map") -> Kind.MAP
